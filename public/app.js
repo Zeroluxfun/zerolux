@@ -217,6 +217,21 @@ async function pageFloor() {
 // ---- one unit ----
 async function pageAgent() {
   const id = location.pathname.split('/')[2];
+  // The owner's unsaved skills (src/skills.js): rows of name, when to use it, and what it says.
+  let eSkills = [], skillsTouched = false;
+  const drawSkills = () => {
+    const box = $('#e-skills'); if (!box) return;
+    box.replaceChildren(...eSkills.map((k, i) => {
+      const set = (f) => (e) => { k[f] = e.target.value; skillsTouched = true; };
+      return el('div', { class: 'glass pad stack' },
+        el('label', {}, el('span', { text: 'Name' }), el('input', { type: 'text', maxlength: '40', value: k.name || '', placeholder: 'earnings-brief', autocomplete: 'off', spellcheck: 'false', oninput: set('name') })),
+        el('label', {}, el('span', { text: 'When to use it, in a sentence' }), el('input', { type: 'text', maxlength: '300', value: k.description || '', placeholder: 'Use when the customer sends an earnings call or asks for a brief of one.', oninput: set('description') })),
+        el('label', {}, el('span', { text: 'What it says' }), (() => { const t = el('textarea', { maxlength: '8000', style: 'min-height:160px', placeholder: 'The steps, the checks and the format, as you would brief a new hire.', oninput: set('body') }); t.value = k.body || ''; return t; })()),
+        el('div', { class: 'row' }, el('button', { type: 'button', class: 'pill quiet sm', text: 'Remove this skill', onclick: () => { eSkills.splice(i, 1); skillsTouched = true; drawSkills(); } })));
+    }));
+    const add = $('#e-addskill'); if (add) add.hidden = eSkills.length >= 6;
+  };
+  $('#e-addskill')?.addEventListener('click', () => { eSkills.push({ name: '', description: '', body: '' }); skillsTouched = true; drawSkills(); });
   const cfg = await config();
   const tx = (h) => el('a', { href: cfg.explorer + '/tx/' + h, target: '_blank', rel: 'noopener', text: short(h) });
   const addr = (a) => el('a', { href: cfg.explorer + '/address/' + a, target: '_blank', rel: 'noopener', text: a });
@@ -272,6 +287,7 @@ async function pageAgent() {
   const eFit = () => { $('#e-min').textContent = 'The lowest price with this model and these tools is ' + usd(Math.max(cfg.models[eModel]?.minPrice || 0, ...[...eTools].map((t) => cfg.tool_floor?.[t] || 0))) + ' a call.'; };
   function drawRevise() {
     if (!$('#revise') || eDirty) return;
+    eSkills = (A.skills || []).map((k) => ({ ...k })); skillsTouched = false; drawSkills();
     $('#e-name').value = A.name; $('#e-hint').value = A.input_hint || ''; $('#e-instr').value = A.instructions; $('#e-price').value = (Number(A.price) / 1e6).toFixed(2);
     eModel = A.model_key; eTools = new Set(A.tools);
     eConns = (A.connections || []).map((c) => ({ name: c.name, url: c.url, key: c.key, secret: '', tools: c.tools })); cDirty = false; drawConns();
@@ -332,6 +348,8 @@ async function pageAgent() {
     $('#wallet').replaceChildren(addr(A.wallet)); $('#owner').replaceChildren(addr(A.owner), el('br'), el('a', { href: '/s/' + A.owner.toLowerCase(), text: 'Everything this builder sells' }));
     $('#input').placeholder = A.input_hint || 'What should it work on?'; $('#pay').textContent = 'Pay ' + usd(A.price) + ' and run'; $('#pay').disabled = A.status !== 'live';
     $('#instr').textContent = A.instructions;
+    // Its skills: what each is for, and what it says when opened.
+    $('#skills-view').replaceChildren(...((A.skills || []).length ? [el('p', { class: 'lbl', text: 'Skills it opens when a job calls for them' }), ...A.skills.map((k) => el('details', {}, el('summary', { class: 'note', text: k.name + ': ' + k.description }), el('pre', { style: 'margin-top:8px;max-height:260px;overflow:auto', text: k.body || '' })))] : []));
     if ($('#copy-go')) { $('#copy-go').hidden = $('#copy-note').hidden = !A.copyable; $('#copy-go').href = '/create?from=' + id; }
     if ($('#copyform') && !$('#copyform').dataset.touched) $('#cp-on').checked = A.copy_allowed !== false;
     // Its owner can change what it does. Say which version this is, and link every version it has had.
@@ -873,6 +891,8 @@ async function pageAgent() {
         const from = await connect();
         if (from.toLowerCase() !== A.owner.toLowerCase()) throw new Error('Connect the wallet that owns this unit (' + short(A.owner) + ').');
         const want = { name: $('#e-name').value, input_hint: $('#e-hint').value, instructions: $('#e-instr').value, model: eModel, tools: [...eTools], price_usd: Number($('#e-price').value) };
+        // Skills are sent only when one was touched. A box holding a whole SKILL.md is sent as it is and read on the other side.
+        if (skillsTouched) want.skills = eSkills.filter((k) => (k.name || k.description || k.body || '').trim()).map((k) => (!k.name.trim() && !k.description.trim() && k.body.trim().startsWith('---') ? { text: k.body } : { name: k.name, description: k.description, body: k.body }));
         // Connections are sent only when a row was touched; otherwise they stay exactly as they are. The first step asks
         // each server for its tools; the second sends back the list that came from it, so what is signed is what is saved.
         const rows = eConns.map((c) => ({ ...c }));

@@ -136,6 +136,8 @@ function view(env, a, full) {
   // Paid tools (src/paytools.js): endpoints it may pay per call out of a run's budget, with the owner's ceiling for each.
   v.paid_tools_count = (spec.paid || []).length;
   if (full) v.paid_tools = publicPaid(spec);
+  // Skills its owner gave it (src/skills.js): each one's name and when it is used; one agent's page also carries what each says.
+  v.skills = (spec.skills || []).map((k) => ({ name: k.name, description: k.description, ...(full ? { body: k.body } : {}) }));
   if (full) Object.assign(v, { job: spec.job, instructions: spec.instructions, input_hint: spec.input_hint, model_key: spec.model, create_tx: a.create_tx,
     // `spec_hash` is the fingerprint of the version that is live now; `built_spec_hash` the one the factory contract recorded when the agent was made.
     spec_hash: storedHash(a.spec), built_spec_hash: a.spec_hash, revised_at: a.revised_at || null, revisions: `/api/agents/${a.id}/revisions` });

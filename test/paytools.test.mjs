@@ -216,7 +216,9 @@ function model(calls = [{ name: 'paid_backtest', arguments: '{"symbol":"TSLA","d
   const serve = async (init) => {
     const body = JSON.parse(init.body); asked.push(body);
     const last = body.messages.at(-1);
-    const message = last.role === 'tool' ? { role: 'assistant', content: 'Result: ' + last.content } : { role: 'assistant', content: '', tool_calls: calls.map((c, i) => ({ id: 'call' + i, type: 'function', function: c })) };
+    // (the check every draft gets before the customer sees it, src/run.js: here it always passes the draft)
+    const check = String(body.messages[0].content).startsWith('You check a draft answer');
+    const message = check ? { role: 'assistant', content: '{"ok": true}' } : last.role === 'tool' ? { role: 'assistant', content: 'Result: ' + last.content } : { role: 'assistant', content: '', tool_calls: calls.map((c, i) => ({ id: 'call' + i, type: 'function', function: c })) };
     return new Response(JSON.stringify({ choices: [{ message }], usage: { prompt_tokens: 900, completion_tokens: 60 } }), { status: 200 });
   };
   return { serve, asked };
@@ -246,15 +248,15 @@ test('a run calls a paid tool, pays for it, and the price is on the run\'s books
   assert.equal(ep.seen.length, 2); assert.equal(ep.seen[1].good, true); assert.equal(ep.seen[1].url, 'https://tools.example/backtest?symbol=TSLA&days=30');
   const [p] = rows(e);
   assert.equal(p.status, 'delivered'); assert.equal(p.amount, 30_000); assert.equal(p.run, '0xrun'); assert.equal(p.agent_id, 7);
-  // What the run spent is the two model calls plus exactly the tool's price.
+  // What the run spent is the two model calls and the check of the answer, plus exactly the tool's price.
   const models = row.spent - 30_000;
-  assert.ok(models > 0 && models < 30_000, 'spent ' + row.spent); assert.equal(row.tokens_in, 1800);
+  assert.ok(models > 0 && models < 30_000, 'spent ' + row.spent); assert.equal(row.tokens_in, 2700);
 });
 
 test('a run with too little budget left does not pay, and says so to the agent', async () => {
   const { e, m, ep, output } = await runOnce({ room: 32_000 });
   assert.match(output, /does not have the budget left for that paid tool/);
-  assert.equal(ep.seen.length, 0); assert.equal(rows(e).length, 0); assert.equal(m.asked.length, 2);
+  assert.equal(ep.seen.length, 0); assert.equal(rows(e).length, 0); assert.equal(m.asked.length, 3); // two model calls and the check of the answer
 });
 
 test('a run whose payment is not held is not offered paid tools at all', async () => {

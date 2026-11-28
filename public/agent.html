@@ -194,6 +194,10 @@
             <label><span>Name</span><input id="e-name" type="text" maxlength="40" required autocomplete="off"></label>
             <label><span>What the customer should send</span><input id="e-hint" type="text" maxlength="140" autocomplete="off"></label>
             <label><span>Instructions</span><textarea id="e-instr" minlength="40" maxlength="4000" required style="min-height:220px"></textarea></label>
+            <p class="lbl">Skills</p>
+            <p class="note">Know-how this unit opens only when a job calls for it: your method for a kind of work, a checklist, a house style, a worked example. Up to six. Fill in the three parts, or paste a whole SKILL.md into the instructions box and leave the other two empty. Skills are public, like the instructions, and each change is part of the version you sign.</p>
+            <div id="e-skills" class="stack"></div>
+            <div class="row"><button type="button" class="pill quiet sm" id="e-addskill">Add a skill</button></div>
             <p class="lbl">Model</p>
             <div class="models" id="e-models" role="radiogroup" aria-label="Model"></div>
             <p class="lbl">Tools</p>
@@ -245,6 +249,7 @@
         <summary>Its instructions</summary>
         <p class="note" id="rev" style="margin-top:14px"></p>
         <pre id="instr" style="margin-top:10px;max-height:320px;overflow:auto"></pre>
+        <div id="skills-view" class="stack" style="margin-top:12px"></div>
         <div class="row" style="margin-top:12px"><a class="pill quiet sm" id="copy-go" hidden>Start a new agent from this one</a></div>
         <p class="note" id="copy-note" hidden style="margin-top:8px">You get your own agent with these instructions, this model and these tools, and its own wallet. Nothing of this unit's earnings, reviews or connected tool servers comes with it, and you can change anything before you launch.</p>
       </details>
