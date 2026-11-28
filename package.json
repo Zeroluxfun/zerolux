@@ -12,6 +12,7 @@
     "wrangler": "^4.164.0"
   },
   "dependencies": {
+    "mppx": "0.22.1",
     "viem": "^2.58.0"
   }
 }

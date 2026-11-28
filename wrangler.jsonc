@@ -2,6 +2,8 @@
   "name": "zerolux",
   "main": "src/worker.js",
   "compatibility_date": "2026-09-01",
+  // The payments library (mppx, src/tempo.js) can also speak to MCP servers through a package this Worker does not use or ship.
+  "alias": { "@modelcontextprotocol/sdk/types.js": "./src/absent.js" },
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true, "not_found_handling": "none" },
   "d1_databases": [{ "binding": "DB", "database_name": "zerolux", "database_id": "098dfda3-fe3d-4306-9bff-d8661231efe0" }],
   "durable_objects": { "bindings": [{ "name": "SIGNER", "class_name": "Signer" }, { "name": "JOBS", "class_name": "JobRunner" }] },

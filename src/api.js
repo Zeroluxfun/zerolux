@@ -15,6 +15,7 @@ import { publicPaid, paidBy } from './paytools.js';
 import { luxConfig, wholeTokens } from './burn.js';
 import { lockConfig } from './lock.js';
 import { cardConfig, cardOn, cardPayer } from './credits.js';
+import { tempoConfig } from './tempo.js';
 import { profiles, photoPath } from './profile-api.js';
 import { samplesFor } from './samples.js';
 import { WATCH_COINS } from './tools.js';
@@ -312,6 +313,7 @@ export function config(env) {
     lock: lockConfig(env),
     // Paying by card: whether it is on, and the amounts of credit sold (credit in USDG units, the charge in cents, fee included).
     card: cardConfig(env),
+    tempo: tempoConfig(env),
     // Standing orders (src/subs.js): the coins a price watch can be set on, how many orders one credit account may run, and how long results are kept.
     orders: { coins: WATCH_COINS, max: 10, keep_days: 30 },
     jobs: { steps: JOB_STEPS, max: MAX_JOBS, keep_days: JOB_KEEP_DAYS },

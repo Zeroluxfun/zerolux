@@ -7,6 +7,7 @@ import { feature } from './feature.js';
 import { getImage } from './tools.js';
 import { setProfile, getPhoto, dropProfile } from './profile-api.js';
 import { balance, checkout, confirm, webhook, afterCard, settleCard, cardStatus, floatAlert } from './credits.js';
+import { tempoTopup } from './tempo.js';
 import { setSample } from './samples.js';
 import { createSub, listSubs, changeSub, subsTick } from './subs.js';
 import { withReview, postReview, hideReview } from './reviews.js';
@@ -103,6 +104,8 @@ async function routeProduct(request, env, ctx, url) {
     // Paying by card: credit bought through Stripe's checkout, spent on runs.
     if (p === '/api/credits/status') return (await hasBuildKey(request, env)) ? cardStatus(env) : json({ error: 'not found' }, 404);
     if (p === '/api/credits') return request.method === 'GET' ? balance(request, env) : new Response(null, { status: 405, headers: { allow: 'GET' } });
+    // Credit bought with OUSD or USDC on Tempo (src/tempo.js), the way a Visa CLI agent's wallet pays.
+    if (p === '/api/credits/tempo') return request.method === 'POST' ? open(await tempoTopup(request, env)) : new Response(null, { status: 405, headers: { allow: 'POST' } });
     if (p === '/api/credits/checkout' || p === '/api/credits/confirm' || p === '/api/stripe/webhook') {
       if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
       return p.endsWith('checkout') ? checkout(request, env) : p.endsWith('confirm') ? confirm(request, env) : webhook(request, env);
