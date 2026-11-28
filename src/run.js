@@ -62,6 +62,7 @@ import { MAX_CALLS, callTool, functionName, secretOf, session } from './connect.
 import { MAX_PAID_CALLS, callPaid, paidDef, paidName, paidOn, publicPaid } from './paytools.js';
 import { attachments, fileContent, fileRoom, IMAGE_ROOM } from './files.js';
 import { READ_CHAIN_DEF, readChain, MARKET_DEF, market, CALC_DEF, calculate, SEARCH_DEF, SEARCH_WORST, webSearch, IMAGE_DEF, IMAGE_WORST, IMAGE_KEEP_DAYS, makeImage, keepImage } from './tools.js';
+import { takeRateBps, takePart } from './take.js';
 
 // USDG units, by wallet version. Versions 1 and 2, $0.01: each run costs us two transactions (about $0.011 of gas when
 // measured on mainnet), and that is part of its cost. Version 3, $0.025: its two transactions do more (the whole payment is
@@ -439,12 +440,14 @@ export async function hire(request, env, ctx, agent, given = null) {
   // The most this run may cost the agent, fee included: never more than the call earns.
   const ceiling = runCap < pay.value ? runCap : pay.value;
   const budget = budgetFor(version, ceiling, markup);
+  // The fee on the price (src/take.js), for an agent built under it: set aside now, so the model can never spend it.
+  const take = takePart(ceiling, takeRateBps(env, agent, markup), markup);
   const open = await env.DB.prepare(`SELECT COALESCE(SUM(budget), 0) AS budgets, (SELECT COUNT(*) FROM runs WHERE agent_id = ?1 AND status = 'billed') AS billed,
     (SELECT COALESCE(SUM(${SHARE}), 0) FROM runs WHERE agent_id = ?1 AND status != 'void' AND created_at >= ?2) AS today
     FROM runs WHERE agent_id = ?1 AND status IN ${UNBILLED}`).bind(agent.id, today()).first();
   const pending = (BigInt(open.budgets) * (10_000n + BigInt(markup))) / 10_000n; // what runs already in flight may still charge today
   const sorry = early ? ' Your payment already reached the agent\'s wallet; send the same request again within 15 minutes, or ask its owner.' : ' Nothing was charged.';
-  if (paused || !ours || room < ceiling + pending || budget < BigInt(networkCost(version)) + 4_000n) return json({ error: 'This agent is not taking runs right now.' + sorry }, 409);
+  if (paused || !ours || room < ceiling + pending || budget < BigInt(networkCost(version)) + take + 4_000n) return json({ error: 'This agent is not taking runs right now.' + sorry }, 409);
 
   // Admission. First a place under today's ceiling for this kind of agent, then the row itself, which is
   // only written while the agent has room. Each is a single statement, so a burst cannot walk through.
@@ -462,10 +465,10 @@ export async function hire(request, env, ctx, agent, given = null) {
   const giveSeatBack = () => env.DB.prepare('UPDATE limits SET n = MAX(0, n - ?) WHERE k = ? AND day = ?').bind(Number(budget), bucket, day).run();
   let claim;
   try {
-    claim = await env.DB.prepare(`INSERT INTO runs (id, agent_id, payer, nonce, paid, budget, valid_before, from_block, pay_tx, status, bucket, created_at, paid_at, form, input_hash, may_hire, rev, tap)
-      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, CASE WHEN ?9 IS NULL THEN NULL ELSE ?12 END, ?14, ?15, ?16, ?17, ?18
+    claim = await env.DB.prepare(`INSERT INTO runs (id, agent_id, payer, nonce, paid, budget, valid_before, from_block, pay_tx, status, bucket, created_at, paid_at, form, input_hash, may_hire, rev, tap, take)
+      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, CASE WHEN ?9 IS NULL THEN NULL ELSE ?12 END, ?14, ?15, ?16, ?17, ?18, ?19
       WHERE NOT EXISTS (SELECT 1 FROM runs WHERE id = ?1) AND (SELECT COUNT(*) FROM runs WHERE agent_id = ?2 AND status IN ${UNBILLED}) < ?13`)
-      .bind(id, agent.id, pay.from, pay.nonce, Number(pay.value), Number(budget), Number(pay.validBefore), fromBlock, early, early ? 'paid' : 'paying', bucket, created, MAX_UNBILLED[agent.v] || 2, pay.form, await digest(input), JSON.stringify((await mayHire(env, agent, HIRE_SETTLE_MS).catch(() => [])).map((x) => x.agent_id)), agent.rev || 1, gate.tap ? JSON.stringify(gate.tap) : null).run();
+      .bind(id, agent.id, pay.from, pay.nonce, Number(pay.value), Number(budget), Number(pay.validBefore), fromBlock, early, early ? 'paid' : 'paying', bucket, created, MAX_UNBILLED[agent.v] || 2, pay.form, await digest(input), JSON.stringify((await mayHire(env, agent, HIRE_SETTLE_MS).catch(() => [])).map((x) => x.agent_id)), agent.rev || 1, gate.tap ? JSON.stringify(gate.tap) : null, Number(take)).run();
   } catch (e) { await giveSeatBack().catch(() => {}); throw e; } // the seat was taken a statement ago; a row that was never written must not keep it
   if (!claim.meta.changes) {
     await env.DB.prepare('UPDATE limits SET n = MAX(0, n - ?) WHERE k = ? AND day = ?').bind(Number(budget), bucket, day).run();
@@ -635,20 +638,24 @@ async function attempt(env, ctx, agent, spec, wallet, id, payer, input, opts = {
     }
   }
   const mark = crypto.randomUUID(); // only the attempt holding this mark may record a result
-  const run = await env.DB.prepare("UPDATE runs SET status = 'running', attempt = ?, started_at = ?, attempts = attempts + 1 WHERE id = ? AND status = 'paid' AND attempts < ? RETURNING budget, spent, paid, pay_tx, attempts, sub_paid, may_hire")
+  const run = await env.DB.prepare("UPDATE runs SET status = 'running', attempt = ?, started_at = ?, attempts = attempts + 1 WHERE id = ? AND status = 'paid' AND attempts < ? RETURNING budget, spent, paid, pay_tx, attempts, sub_paid, may_hire, take")
     .bind(mark, now(), id, MAX_ATTEMPTS).first();
   if (!run) return json({ error: 'This run is being handled. Send the same request again in a few seconds.', again: true }, 409, AGAIN);
 
   let output = null;
   // Only a payment the wallet holds whole, with its payer on record, can pay another agent (payAgent asks for exactly that).
   const hire = version >= 3 && held === 1 ? { ctx, agent, wallet, runId: id, failSub: !!opts.failSub, crash: !!opts.crashSub, log: [], ...(await hireable(env, agent, run.may_hire).catch(() => ({ allowed: [], list: [] }))) } : null;
-  // What the model may spend is the run's budget less the network charge for this wallet version and less what earlier tries paid other agents.
-  try { output = await work(env, agent, spec, payer, input, { id, room: run.budget - networkCost(version) - run.spent - run.sub_paid, subAtStart: run.sub_paid, failing: opts.failing, hire, devHire: hire ? opts.devHire : [], pays: version >= 3 && held > 0 }); } catch {}
+  // What the model may spend is the run's budget less the network charge for this wallet version, less the fee on the price
+  // where the agent pays one, and less what earlier tries paid other agents.
+  try { output = await work(env, agent, spec, payer, input, { id, room: run.budget - networkCost(version) - (run.take || 0) - run.spent - run.sub_paid, subAtStart: run.sub_paid, failing: opts.failing, hire, devHire: hire ? opts.devHire : [], pays: version >= 3 && held > 0 }); } catch {}
   const dev = opts.local && hire?.log.length ? { dev_hires: hire.log } : {};
   // work() keeps the row's `spent` current as it goes, so this is true even if it died.
   const { spent, sub_paid } = await env.DB.prepare('SELECT spent, sub_paid FROM runs WHERE id = ?').bind(id).first();
-  const cost = Math.max(1, Math.min(run.budget - sub_paid, spent + networkCost(version)));
-  const settle = (waitMs) => { const b = bill(env, { id, agent_id: agent.id, wallet, cost, v: version }).catch(() => {}); ctx.waitUntil(b); return Promise.race([b, sleep(waitMs)]); };
+  // A run that did not deliver is charged its model time and the network charge. One that delivered also carries the
+  // fee on its price, where the agent pays one.
+  const lost = Math.max(1, Math.min(run.budget - sub_paid, spent + networkCost(version)));
+  const cost = Math.max(1, Math.min(run.budget - sub_paid, spent + networkCost(version) + (run.take || 0)));
+  const settle = (waitMs, c = cost) => { const b = bill(env, { id, agent_id: agent.id, wallet, cost: c, v: version }).catch(() => {}); ctx.waitUntil(b); return Promise.race([b, sleep(waitMs)]); };
 
   if (!output) {
     if (run.attempts >= MAX_ATTEMPTS && version >= 3 && held === 1) {
@@ -664,8 +671,8 @@ async function attempt(env, ctx, agent, spec, wallet, id, payer, input, opts = {
     }
     if (run.attempts >= MAX_ATTEMPTS) {
       // Out of tries. The agent still pays for the model time it used.
-      const done = await env.DB.prepare("UPDATE runs SET status = 'ran', cost = ?, finished_at = ? WHERE id = ? AND attempt = ? AND status = 'running'").bind(cost, now(), id, mark).run();
-      if (done.meta.changes) settle(0);
+      const done = await env.DB.prepare("UPDATE runs SET status = 'ran', cost = ?, finished_at = ? WHERE id = ? AND attempt = ? AND status = 'running'").bind(lost, now(), id, mark).run();
+      if (done.meta.changes) settle(0, lost);
       return json({ error: 'The agent failed three times and this payment cannot be tried again. The payment went to the agent\'s wallet; its owner is the one to ask for it back.', final: true, run: id, tx: run.pay_tx }, 502);
     }
     await env.DB.prepare("UPDATE runs SET status = 'paid', paid_at = ? WHERE id = ? AND attempt = ? AND status = 'running'").bind(now(), id, mark).run();
@@ -749,7 +756,9 @@ async function hireOne(env, h, targetId, rawInput, left, deadline) {
   // The hired agent's normal budget rule: the largest budget whose fee still fits inside its price and its own run cap.
   const budget = budgetFor(3, runCap < value ? runCap : value, markup);
   const total = budget + (budget * BigInt(markup)) / 10_000n;
-  if (paused || room < total || budget < BigInt(networkCost(3)) + 4_000n) return no('that agent is not taking runs right now.');
+  // The hired agent's own fee on the price, if it was built under one (src/take.js).
+  const take = takePart(runCap < value ? runCap : value, takeRateBps(env, t, markup), markup);
+  if (paused || room < total || budget < BigInt(networkCost(3)) + take + 4_000n) return no('that agent is not taking runs right now.');
 
   // The id the hired wallet files the run under: subRunKey(paying wallet, sub-run id).
   const subRunId = toHex(crypto.getRandomValues(new Uint8Array(32)));
@@ -760,11 +769,11 @@ async function hireOne(env, h, targetId, rawInput, left, deadline) {
   // and voidSub can give exactly that back. Only then is anything sent.
   const stamp = now();
   const [claim] = await env.DB.batch([
-    env.DB.prepare(`INSERT INTO runs (id, agent_id, payer, nonce, paid, budget, valid_before, from_block, status, bucket, created_at, form, input_hash, parent, rev)
-      SELECT ?1, ?2, ?3, ?4, ?5, ?6, 0, ?7, 'paying', 'sub', ?8, 'agent', ?9, ?10, ?15
+    env.DB.prepare(`INSERT INTO runs (id, agent_id, payer, nonce, paid, budget, valid_before, from_block, status, bucket, created_at, form, input_hash, parent, rev, take)
+      SELECT ?1, ?2, ?3, ?4, ?5, ?6, 0, ?7, 'paying', 'sub', ?8, 'agent', ?9, ?10, ?15, ?16
       WHERE (SELECT COUNT(*) FROM runs WHERE parent = ?10 AND status != 'void') < ?11 AND (SELECT COUNT(*) FROM runs WHERE agent_id = ?2 AND status IN ${UNBILLED}) < ?12
-        AND EXISTS (SELECT 1 FROM runs p WHERE p.id = ?10 AND p.status = 'running' AND p.budget - p.sub_paid - p.spent - ?13 >= ?5 AND (p.sub_paid + ?5) * ?14 <= p.budget)`)
-      .bind(id, t.id, h.wallet, subRunId, Number(value), Number(budget), Number(block > 20n ? block - 20n : 0n), stamp, await digest(input), h.runId, MAX_HIRES, MAX_UNBILLED[3], networkCost(3), HIRE_SHARE, t.rev || 1),
+        AND EXISTS (SELECT 1 FROM runs p WHERE p.id = ?10 AND p.status = 'running' AND p.budget - p.sub_paid - p.spent - ?13 - p.take >= ?5 AND (p.sub_paid + ?5) * ?14 <= p.budget)`)
+      .bind(id, t.id, h.wallet, subRunId, Number(value), Number(budget), Number(block > 20n ? block - 20n : 0n), stamp, await digest(input), h.runId, MAX_HIRES, MAX_UNBILLED[3], networkCost(3), HIRE_SHARE, t.rev || 1, Number(take)),
     env.DB.prepare("UPDATE runs SET sub_paid = sub_paid + ?1 WHERE id = ?2 AND EXISTS (SELECT 1 FROM runs s WHERE s.id = ?3 AND s.status = 'paying' AND s.parent = ?2)").bind(Number(value), h.runId, id),
   ]);
   if (!claim.meta.changes) return no('that agent is busy, or this run no longer has the hires or the budget for it.');
@@ -783,12 +792,12 @@ async function hireOne(env, h, targetId, rawInput, left, deadline) {
   if (h.crash) throw new Error('made to die here (local testing)'); // "crash": the request dies right after a hired agent was paid
   // The hired agent works: one try, no hiring of its own, and never longer than this run has left.
   const mark = crypto.randomUUID();
-  const run = await env.DB.prepare("UPDATE runs SET status = 'running', attempt = ?, started_at = ?, attempts = attempts + 1 WHERE id = ? AND status = 'paid' RETURNING budget").bind(mark, now(), id).first();
+  const run = await env.DB.prepare("UPDATE runs SET status = 'running', attempt = ?, started_at = ?, attempts = attempts + 1 WHERE id = ? AND status = 'paid' RETURNING budget, take").bind(mark, now(), id).first();
   if (!run) return no('the payment was made but the run could not be started; it will be returned to this run.');
   let output = null;
-  try { output = await work(env, t, JSON.parse(t.spec), h.wallet, input, { id, room: run.budget - networkCost(3), failing: h.failSub ? 'before' : null, sub: true, pays: true, deadlineMs: Math.max(1_000, Math.min(RUN_DEADLINE_MS, deadline - Date.now() - 20_000)) }); } catch {} // the time is taken again now: the payment took some of it
+  try { output = await work(env, t, JSON.parse(t.spec), h.wallet, input, { id, room: run.budget - networkCost(3) - (run.take || 0), failing: h.failSub ? 'before' : null, sub: true, pays: true, deadlineMs: Math.max(1_000, Math.min(RUN_DEADLINE_MS, deadline - Date.now() - 20_000)) }); } catch {} // the time is taken again now: the payment took some of it
   if (output) {
-    const done = await env.DB.prepare(`UPDATE runs SET status = 'ran', cost = MAX(1, MIN(budget, spent + ${networkCost(3)})), output = ?, finished_at = ?, output_hash = ? WHERE id = ? AND attempt = ? AND status = 'running' RETURNING cost`).bind(output, now(), await digest(output), id, mark).first();
+    const done = await env.DB.prepare(`UPDATE runs SET status = 'ran', cost = MAX(1, MIN(budget, spent + ${networkCost(3)} + take)), output = ?, finished_at = ?, output_hash = ? WHERE id = ? AND attempt = ? AND status = 'running' RETURNING cost`).bind(output, now(), await digest(output), id, mark).first();
     if (done) {
       h.ctx.waitUntil(bill(env, { id, agent_id: t.id, wallet: to, cost: done.cost, v: t.v }).catch(() => {})); // the sweep bills whatever this misses
       // What the hiring agent reads: clipped, and with nothing in it that could close the wrapper early and pass for our own text.

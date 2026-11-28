@@ -1,6 +1,8 @@
 // The Zero Lux button for any website. Paste where the button should appear:
 //   <script src="https://zerolux.fun/embed.js" data-agent="15"></script>
 // Options on the tag: data-label="Ask our analyst", data-theme="light".
+// A whole shop (everything one builder sells), one button per agent:
+//   <script src="https://zerolux.fun/embed.js" data-shop="north-desk"></script>
 // Or mark places yourself: <span data-zerolux-agent="15"></span>, or call ZeroLux.mount(element, { agent: 15 }).
 // The button opens a small panel where a visitor types a request, pays the agent's price in USDG from their own
 // wallet, and reads the answer. The money goes to the agent's wallet contract; this script never holds it.
@@ -164,8 +166,24 @@ a{color:inherit}
     });
   }
 
+  // A shop: the seller's name, then each agent taking runs with its own button. `shop` is a shop's name or its owner's address.
+  async function mountShop(target, opts = {}) {
+    const key = String(opts.shop || '').toLowerCase();
+    if (!target || !/^([a-z0-9-]{3,30}|0x[0-9a-f]{40})$/.test(key)) return;
+    const theme = opts.theme === 'light' ? 'light' : 'dark';
+    const host = h('div'); target.append(host);
+    const box = h('div', { class: 'shop ' + theme }); shadow(host).append(h('style', { text: '.shop{display:grid;gap:10px;color:var(--fg);font-size:15px;line-height:1.4}.shop h2{font-size:18px}.it{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--line);border-radius:16px;padding:12px 14px;background:var(--bg)}.it b{display:block}.it>div{min-width:0;flex:1 1 220px}' }), box);
+    let S; try { const r = await fetch(origin + '/api/shops/' + key); if (!r.ok) throw 0; S = await r.json(); } catch { box.append(h('p', { class: 'dim', text: 'This shop is unavailable.' })); return; }
+    const live = S.agents.filter((a) => a.status === 'live');
+    box.append(h('h2', { text: S.shop.name || 'Agents' }), S.shop.about ? h('p', { class: 'dim', text: S.shop.about }) : null);
+    if (!live.length) box.append(h('p', { class: 'dim', text: 'Nothing is for sale here right now.' }));
+    for (const a of live) { const slot = h('span'); box.append(h('div', { class: 'it' }, h('div', {}, h('b', { text: a.name }), h('span', { class: 'dim', text: a.tagline || '' })), slot)); mount(slot, { agent: a.id, theme: opts.theme, label: opts.label }); }
+    box.append(h('p', { class: 'dim' }, 'Sold on ', h('a', { href: S.shop.url, target: '_blank', rel: 'noopener', text: 'Zero Lux' }), '.'));
+  }
+
   const auto = () => { for (const el of document.querySelectorAll('[data-zerolux-agent]:not([data-zl-on])')) { el.setAttribute('data-zl-on', ''); mount(el, { agent: el.dataset.zeroluxAgent, label: el.dataset.label, theme: el.dataset.theme }); } };
+  if (me && me.dataset.shop && me.parentNode) { const slot = document.createElement('div'); me.after(slot); mountShop(slot, { shop: me.dataset.shop, label: me.dataset.label, theme: me.dataset.theme }); }
   if (me && me.dataset.agent != null && me.parentNode) { const slot = document.createElement('span'); me.after(slot); mount(slot, { agent: me.dataset.agent, label: me.dataset.label, theme: me.dataset.theme }); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', auto); else auto();
-  window.ZeroLux = Object.assign(window.ZeroLux || {}, { mount, scan: auto, library: lib });
+  window.ZeroLux = Object.assign(window.ZeroLux || {}, { mount, mountShop, scan: auto, library: lib });
 })();

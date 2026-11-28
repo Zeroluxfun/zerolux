@@ -21,6 +21,7 @@ import { samplesFor } from './samples.js';
 import { WATCH_COINS } from './tools.js';
 import { ratings, latestReviews } from './reviews.js';
 import { verifiedOnly, receiptTap } from './tap-api.js';
+import { takeRateBps, takePart, takeCharged, takeFrom } from './take.js';
 
 const address = (a) => String(a.wallet).toLowerCase();
 const FRESH_MS = 60_000; // chain figures are re-read at most once a minute per agent
@@ -110,6 +111,8 @@ function view(env, a, full) {
     connected: (spec.connections || []).length,
     // The fee on top of each run's cost, in basis points, as this agent's wallet contract holds it; `fee_discount` when it is below the standard rate.
     fee_bps: feeOf(env, a.stats), fee_discount: feeOf(env, a.stats) < Number(env.MARKUP_BPS),
+    // The share of each delivered run's price this agent pays Zero Lux, in basis points (src/take.js); 0 for an agent built before that fee began.
+    price_fee_bps: takeRateBps(env, a, feeOf(env, a.stats)),
     // Agents hiring agents: who this one may pay during a run (its owner's on-chain list), whom it has paid and who has paid it (billed sub-runs only).
     can_hire: a.can_hire || [], can_hire_agents: a.can_hire_agents || [], hires: a.hires || [], hired_by: a.hired_by || [],
     // Featured: someone burned $LUX to put this agent at the top of the market until this time (see src/feature.js).
@@ -119,7 +122,7 @@ function view(env, a, full) {
   // What paying customers made of it (src/reviews.js), and whether a visitor can try it once for free right now (src/samples.js).
   v.rating = a.rating || { count: 0, average: null }; v.free_sample = !!a.sample?.available;
   // Files: about how many characters of attached text one run of this agent can read (src/files.js). A picture counts as IMAGE_ROOM.
-  v.file_chars = RATES[spec.model] ? fileRoom(Number(budgetFor(a.v || 1, BigInt(a.price), BigInt(feeOf(env, a.stats)))) - networkCost(a.v || 1), RATES[spec.model].in) : 0;
+  v.file_chars = RATES[spec.model] ? fileRoom(Number(budgetFor(a.v || 1, BigInt(a.price), BigInt(feeOf(env, a.stats)))) - networkCost(a.v || 1) - Number(takePart(BigInt(a.price), takeRateBps(env, a, feeOf(env, a.stats)), feeOf(env, a.stats))), RATES[spec.model].in) : 0;
   if (full) v.sample = a.sample ? { on: a.sample.on, per_day: a.sample.per_day, used_today: a.sample.used_today, funded: a.sample.funded } : null;
   v.photo = photoPath(a.id, a.profile); v.links = { x: a.profile?.x || null, site: a.profile?.site || null };
   if (a.lux_burned != null) v.lux_burned = a.lux_burned;
@@ -182,7 +185,7 @@ async function relations(env, rows) {
   }
 }
 
-const RECEIPT_COLS = 'r.id, r.agent_id, r.payer, r.paid, r.cost, r.status, r.pay_tx, r.charge_tx, r.attempts, r.tokens_in, r.tokens_out, r.input_hash, r.output_hash, r.created_at, r.finished_at, r.form, r.receipt_hash, r.model_id, r.refund_tx, r.refunded, r.parent, r.sub_paid, r.tap, a.name, a.wallet, ' + RUN_SPEC + ' AS spec, COALESCE(r.rev, 1) AS rev, a.v, a.stats';
+const RECEIPT_COLS = 'r.id, r.agent_id, r.payer, r.paid, r.cost, r.status, r.pay_tx, r.charge_tx, r.attempts, r.tokens_in, r.tokens_out, r.input_hash, r.output_hash, r.created_at, r.finished_at, r.form, r.receipt_hash, r.model_id, r.refund_tx, r.refunded, r.parent, r.sub_paid, r.tap, r.take, a.created_at AS agent_made, a.name, a.wallet, ' + RUN_SPEC + ' AS spec, COALESCE(r.rev, 1) AS rev, a.v, a.stats';
 const SHOWN = "('ran', 'billed', 'unpaid', 'refunding', 'refunded')";
 
 // GET /api/runs/{id}: the public receipt for one paid run. Anyone can recompute the charge from it.
@@ -214,6 +217,9 @@ function receiptOf(env, r) {
     // cost = what the model calls cost (never less than tokens x rates) + the network charge; the wallet is charged cost + fee.
     network_cost: String(networkCost(r.v)), cost: r.cost == null ? null : String(r.cost), markup_bps: markup, fee: fee == null ? null : String(fee),
     charged_to_wallet: fee == null ? null : String(r.cost + fee), input_hash: r.input_hash, output_hash: r.output_hash,
+    // The fee on the price (agents built on or after the day in `price_fee.from` of GET /api/config): `price_fee` is what
+    // the wallet was charged for it, already inside charged_to_wallet. Its part of `cost` is cost_for_price_fee.
+    ...(r.take > 0 && r.cost != null && r.status !== 'refunded' ? { price_fee_bps: takeRateBps(env, { created_at: r.agent_made }, markup), price_fee: String(takeCharged(r.take, markup)), cost_for_price_fee: String(r.take) } : {}),
     // Present only when the request that paid for the run was signed by a verified agent (src/tap-api.js).
     ...(receiptTap(r.tap) ? { verified_agent: receiptTap(r.tap) } : {}),
     note: 'Amounts are USDG units (six decimals). Hashes are SHA-256 of the exact input and output text; the input hash is fixed when the payment is first presented. Runs made before receipts existed have no token counts or hashes.',
@@ -246,6 +252,14 @@ export async function listAgents(env) {
   const agents = all.filter((a) => a.status !== 'retired' && a.status !== 'self-run');
   const sum = (k) => all.reduce((n, a) => n + BigInt(a.stats?.[k] || 0), 0n).toString();
   return json({ agents, totals: { agents: agents.length, runs: all.reduce((n, a) => n + a.runs, 0), income: sum('income'), profit: sum('profit') } }, 200, { 'cache-control': 'private, max-age=20' });
+}
+
+// Every agent a wallet owns that is for sale, as the market shows them (a shop, src/shops.js).
+export async function ownerAgents(env, owner) {
+  const rows = (await env.DB.prepare(WITH_RUNS + ' WHERE lower(a.owner) = ? ORDER BY a.id DESC LIMIT 100').bind(String(owner).toLowerCase()).all()).results;
+  if (!rows.length) return [];
+  await refresh(env, rows); await customers(env, rows); await profiles(env, rows); await ratings(env, rows); await samplesFor(env, rows);
+  return rows.map((a) => view(env, a, false)).filter((a) => a.status !== 'retired' && a.status !== 'self-run');
 }
 
 export const findAgent = (env, id) => /^\d{1,9}$/.test(id) ? env.DB.prepare(WITH_RUNS + ' WHERE a.id = ?').bind(Number(id)).first() : null;
@@ -321,7 +335,9 @@ export function config(env) {
     // Templates (src/templates.js): ready-made agents to start from, listed at /api/templates.
     templates: TEMPLATES.map((t) => t.key),
     files: { max: MAX_FILES, text_chars: TEXT_CHARS, picture_counts_as: IMAGE_ROOM, keep_days: FILE_KEEP_DAYS },
-    markupBps: Number(env.MARKUP_BPS), identity: IDENTITY, models: modelsFor(version), tools: TOOLS, tool_floor: TOOL_FLOOR,
+    markupBps: Number(env.MARKUP_BPS),
+    // The fee on the price: agents built on or after `from` pay `bps` of each delivered run's price (half their fee rate, so less for a wallet that locked $LUX). null when no agent pays one.
+    price_fee: takeFrom(env) ? { from: takeFrom(env), bps: Math.floor(Number(env.MARKUP_BPS) / 2) } : null, identity: IDENTITY, models: modelsFor(version), tools: TOOLS, tool_floor: TOOL_FLOOR,
     // What a run is charged: tokens in and out at these rates (USDG units, six decimals, per token), plus the network charge, plus the markup.
     // `networkCost` is the charge for the version new agents get; `networkCosts` lists it for every wallet version.
     rates: RATES, networkCost: networkCost(version), networkCosts: NETWORK_COST,

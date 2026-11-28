@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS runs (
   started_at TEXT, finished_at TEXT, held INTEGER NOT NULL DEFAULT 0,
   tokens_in INTEGER NOT NULL DEFAULT 0, tokens_out INTEGER NOT NULL DEFAULT 0, input_hash TEXT, output_hash TEXT,
   form TEXT, receipt_hash TEXT, refund_tx TEXT, refunded INTEGER, model_id TEXT,
-  parent TEXT, sub_paid INTEGER NOT NULL DEFAULT 0, may_hire TEXT, rev INTEGER, tap TEXT);
+  parent TEXT, sub_paid INTEGER NOT NULL DEFAULT 0, may_hire TEXT, rev INTEGER, tap TEXT,
+  take INTEGER NOT NULL DEFAULT 0); -- the part of cost set aside for the fee on the price (src/take.js); 0 for an agent built before it
 CREATE INDEX IF NOT EXISTS runs_parent ON runs (parent);
 CREATE INDEX IF NOT EXISTS runs_agent ON runs (agent_id, status);
 CREATE INDEX IF NOT EXISTS runs_status ON runs (status, finished_at);
@@ -172,3 +173,6 @@ CREATE INDEX IF NOT EXISTS tool_payments_at ON tool_payments (at);
 -- The tool shelf (src/shelf.js): paid tools listed for any builder to add, each signed by the wallet it is paid at.
 -- price is USDG units as last checked; fails counts checks in a row that did not pass; status is 'listed' or 'removed'.
 CREATE TABLE IF NOT EXISTS shelf (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL, url TEXT NOT NULL, method TEXT NOT NULL, example TEXT, price INTEGER NOT NULL, pay_to TEXT NOT NULL, host TEXT NOT NULL, lister TEXT NOT NULL, signature TEXT, signed_at TEXT, status TEXT NOT NULL DEFAULT 'listed', fails INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, checked_at TEXT NOT NULL);
+
+-- Shops (src/shops.js): the name a builder gave the page that lists their agents. owner is a lower-case wallet address.
+CREATE TABLE IF NOT EXISTS shops (owner TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, name TEXT NOT NULL, about TEXT NOT NULL DEFAULT '', signature TEXT NOT NULL, signed_at TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);

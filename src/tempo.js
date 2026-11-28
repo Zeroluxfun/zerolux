@@ -16,9 +16,8 @@
 //  - The money is paid to the wallet Zero Lux pays agents from. Agents are still paid in USDG on Robinhood Chain, so
 //    credit is only sold while that wallet can pay for a run, and it is not exchanged back into OUSD.
 import { Mppx, Store, tempo } from 'mppx/server';
-import { reader, usdgAbi, USDG } from './chain.js';
 import { json, allow, clientKey } from './line.js';
-import { cardOn, cardPayer, isAccount, balanceOf, sha } from './credits.js';
+import { cardOn, cardPayer, isAccount, balanceOf, sha, reserveCovers, pausedAlert } from './credits.js';
 
 export const TEMPO_USD = [1, 5, 10, 25];
 const MAX_BALANCE = 100_000_000; // an account may hold at most $100 of credit (the same cap as a card)
@@ -39,9 +38,8 @@ export async function tempoTopup(request, env) {
   const credit = usd * 1_000_000;
   if (await env.DB.prepare("SELECT 1 FROM credit_events WHERE account = ? AND kind = 'freeze' LIMIT 1").bind(account).first()) return json({ error: 'This credit is on hold. Nothing was charged.' }, 403);
   if ((await balanceOf(env, account)) + credit > MAX_BALANCE) return json({ error: `An account can hold at most ${dollars(MAX_BALANCE)} of credit. Spend some first. Nothing was charged.` }, 400);
-  // Credit is not sold while Zero Lux's own wallet could not pay an agent for even a small run.
-  const float = await reader(env).readContract({ address: USDG, abi: usdgAbi, functionName: 'balanceOf', args: [cardPayer(env).address] }).catch(() => null);
-  if ((float == null || float < 1_000_000n) && !testnet(env)) return json({ error: 'Buying credit is paused for a moment. Nothing was charged. Try again later.' }, 503);
+  // Credit is not sold unless Zero Lux's own wallet covers all unspent credit plus this purchase.
+  if (!testnet(env) && !(await reserveCovers(env, credit))) { await pausedAlert(env, 'tempo', `They tried to buy $${usd}.00 of credit from a Tempo wallet and were told buying credit is paused.`); return json({ error: 'Buying credit is paused for a moment. Nothing was charged. Try again later.' }, 503); }
 
   let paid = null;
   const mppx = Mppx.create({

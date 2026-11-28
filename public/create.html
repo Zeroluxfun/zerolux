@@ -93,6 +93,7 @@ h1{font-size:clamp(34px,min(5.6vw,9vh),84px)}
         <div class="row"><button type="button" class="pill quiet sm" id="usewallet">Use my connected wallet</button></div>
         <p class="note">That address controls the agent's earnings: only it can withdraw, set limits, pause, or pledge a share of profit. Zero Lux cannot change it or withdraw the money. Zero Lux's billing key bills each run, and can only take a run's cost out of the payment made for that run: it cannot reach other money in the wallet (<a href="/security#limits">details</a>). Each run's cost (the model, plus two and a half cents for the network) plus the fee (20%, or less if the owner's wallet has <a href="/lock">$LUX locked</a>) is charged to the agent's wallet, never more than the call earned.</p>
         <p class="note" id="s-fee" aria-live="polite"></p>
+        <p class="note" id="s-take"></p>
         <p class="err" id="err2" role="alert"></p>
         <button class="pill" id="put">Put it on the line</button>
       </form>

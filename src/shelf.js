@@ -45,7 +45,7 @@ export const listMessage = ({ tool, time }) => [
 export const removeMessage = ({ id, time }) => [`Zero Lux (zerolux.fun): take tool ${id} off the shelf`, `Time: ${time}`, 'Signing this costs nothing and moves no money.'].join('\n');
 
 // Was `message` signed by `address`? An ordinary wallet first; a contract wallet (a multisig) is asked on chain.
-async function signedBy(env, address, message, signature) {
+export async function signedBy(env, address, message, signature) {
   if (!/^0x[0-9a-fA-F]{130,4000}$/.test(String(signature))) return false;
   try { if (signature.length === 132 && same(await recoverMessageAddress({ message, signature }), address)) return true; } catch {}
   try { return await reader(env).verifyMessage({ address, message, signature }); } catch { return false; }

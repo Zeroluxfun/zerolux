@@ -101,6 +101,12 @@ export async function deliver(env, account, msg, own = null) {
 }
 
 // What people write to the bot. "/start <code>" from the link on the inbox page joins that chat to the account.
+// Zero Lux's own notices (the low-wallet alert) go to one chat, named by its id in ALERT_TELEGRAM_CHAT. Sending the bot
+// /id shows a chat's id. The timer calls telegramReady so the bot is listening before anyone has connected an inbox.
+export const alertChat = (env) => (telegramOn(env) && /^-?\d{4,20}$/.test(String(env.ALERT_TELEGRAM_CHAT || '')) ? String(env.ALERT_TELEGRAM_CHAT) : null);
+export const telegramReady = (env) => bot(env);
+export async function telegramAlert(env, text) { const chat = alertChat(env); return chat ? !!(await tg(env, 'sendMessage', { chat_id: chat, text, disable_web_page_preview: true })) : false; }
+
 export async function telegramHook(request, env) {
   if (!telegramOn(env) || request.headers.get('x-telegram-bot-api-secret-token') !== (await hookSecret(env))) return json({ error: 'not found' }, 404);
   const m = (await readJson(request, 60_000))?.message, chat = m?.chat?.id, text = String(m?.text || '').trim();
@@ -114,6 +120,7 @@ export async function telegramHook(request, env) {
   } else if (/^\/stop(@\w+)?$/.test(text)) {
     await env.DB.prepare('UPDATE routes SET tg_chat = NULL, updated_at = ? WHERE tg_chat = ?').bind(now(), String(chat)).run();
     await say('Disconnected. Nothing more will be sent here.');
+  } else if (/^\/id(@\w+)?$/.test(text)) { await say(`This chat's id is ${chat}`);
   } else if (start) await say('To connect this chat, open zerolux.fun/inbox and press Connect Telegram.');
   return json({ ok: true });
 }

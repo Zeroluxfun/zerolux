@@ -20,6 +20,8 @@ add "CREATE TABLE IF NOT EXISTS conn_keys (agent_id INTEGER NOT NULL, fp TEXT NO
 add "CREATE TABLE IF NOT EXISTS credit_events (id TEXT PRIMARY KEY, account TEXT NOT NULL, kind TEXT NOT NULL, amount INTEGER NOT NULL, ref TEXT, meta TEXT, state TEXT NOT NULL DEFAULT 'closed', created_at TEXT NOT NULL)"
 add "CREATE INDEX IF NOT EXISTS credit_events_account ON credit_events (account)"
 add "CREATE INDEX IF NOT EXISTS credit_events_open ON credit_events (state, kind)"
+# Shops (src/shops.js): the name a builder gave the page that lists their agents.
+add "CREATE TABLE IF NOT EXISTS shops (owner TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, name TEXT NOT NULL, about TEXT NOT NULL DEFAULT '', signature TEXT NOT NULL, signed_at TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"
 # Reviews and free samples.
 add "CREATE TABLE IF NOT EXISTS reviews (run_id TEXT PRIMARY KEY, agent_id INTEGER NOT NULL, stars INTEGER NOT NULL, body TEXT, hidden INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)"
 add "CREATE INDEX IF NOT EXISTS reviews_agent ON reviews (agent_id, hidden)"
@@ -47,6 +49,8 @@ add "CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT NOT NULL)"
 add "CREATE TABLE IF NOT EXISTS copying (agent_id INTEGER PRIMARY KEY, off INTEGER NOT NULL DEFAULT 0, signer TEXT, signed_at TEXT NOT NULL, updated_at TEXT NOT NULL)"
 # Verified agents: who signed the request that paid for a run, the owner's switch, and used signatures.
 add "ALTER TABLE runs ADD COLUMN tap TEXT"
+# The fee on the price (src/take.js): the part of a run's cost set aside for it.
+add "ALTER TABLE runs ADD COLUMN take INTEGER NOT NULL DEFAULT 0"
 add "CREATE TABLE IF NOT EXISTS tap_only (agent_id INTEGER PRIMARY KEY, required INTEGER NOT NULL DEFAULT 0, signer TEXT, signed_at TEXT NOT NULL, updated_at TEXT NOT NULL)"
 add "CREATE TABLE IF NOT EXISTS tap_nonces (id TEXT PRIMARY KEY, run TEXT NOT NULL, expires INTEGER NOT NULL)"
 # Paid tools (src/paytools.js): payments runs made to outside tools over x402.

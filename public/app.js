@@ -160,9 +160,14 @@ async function pageCreate() {
     if (a === feeFor) return; feeFor = a;
     const r = await api('/api/lock/' + a); if (a !== feeFor || !r.ok) return;
     const L = r.data, pct = (b) => b / 100 + '%', low = L.tiers[0];
-    box.replaceChildren(L.discounted ? `This wallet has ${Number(L.counted_lux).toLocaleString('en-US', { maximumFractionDigits: 0 })} $LUX locked, so this agent's fee will be ${pct(L.fee_bps)} instead of ${pct(L.standard_bps)}, for the life of the agent. ` : `This agent's fee will be ${pct(L.standard_bps)}. Lock ${Number(low.lux).toLocaleString('en-US')} $LUX for ${L.minDays} days or more first and it is built at ${pct(low.feeBps)}. `, el('a', { href: '/lock', text: L.discounted ? 'Your lock' : 'Lock $LUX' }));
+    const C = await config(), pf = C.price_fee, on = pf && Date.now() >= Date.parse(pf.from);
+    const share = on ? ` It will also pay Zero Lux ${pct((L.discounted ? L.fee_bps : L.standard_bps) / 2)} of the price of each run it delivers. ` : '';
+    box.replaceChildren(L.discounted ? `This wallet has ${Number(L.counted_lux).toLocaleString('en-US', { maximumFractionDigits: 0 })} $LUX locked, so this agent's fee will be ${pct(L.fee_bps)} instead of ${pct(L.standard_bps)}, for the life of the agent. ` : `This agent's fee will be ${pct(L.standard_bps)}. Lock ${Number(low.lux).toLocaleString('en-US')} $LUX for ${L.minDays} days or more first and it is built at ${pct(low.feeBps)}. `, share, el('a', { href: '/lock', text: L.discounted ? 'Your lock' : 'Lock $LUX' }));
   };
   $('#owner').addEventListener('input', fee);
+  // What Zero Lux takes of the price, said before anything is built.
+  config().then((C) => { const pf = C.price_fee, box = $('#s-take'); if (!pf || !box) return; const day = new Date(pf.from).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }), on = Date.now() >= Date.parse(pf.from);
+    box.replaceChildren(on ? `Zero Lux takes ${pf.bps / 100}% of the price of each run this agent delivers (less if your wallet has $LUX locked), on top of the run's cost and the fee on that cost. A run that is refunded pays none of it. ` : `An agent built before ${day} pays only the run's cost and the fee on that cost, for its whole life. Agents built from ${day} also pay Zero Lux ${pf.bps / 100}% of the price of each run they deliver. `, el('a', { href: '/docs#price-fee', text: 'How fees work' })); }).catch(() => {});
   $('#usewallet').addEventListener('click', async () => {
     try { $('#owner').value = await connect(); $('#err2').textContent = ''; fee(); } catch (e) { $('#err2').textContent = explain(e); }
   });
@@ -311,7 +316,7 @@ async function pageAgent() {
     A = r.data.agent; const s = A.stats || {};
     document.title = A.name + ' · Zero Lux';
     $('#name').textContent = A.name; $('#tag').textContent = A.tagline || A.job;
-    $('#chips').replaceChildren(el('span', { class: 'chip hot', text: usd(A.price) + ' a call in USDG' }), el('span', { class: 'chip', text: A.model + ' model' }), ...(A.fee_discount ? [el('span', { class: 'chip', text: 'Fee ' + A.fee_bps / 100 + '% · built with $LUX locked' })] : []), ...A.tools.map((t) => el('span', { class: 'chip', text: cfg.tools[t] })), ...(A.identity ? [el('span', { class: 'chip', text: 'ERC-8004 #' + A.identity })] : []), ...(A.connections || []).map((c) => el('span', { class: 'chip', text: 'Own tools: ' + c.name + ' · ' + c.tools.length })), ...(A.revision > 1 ? [el('span', { class: 'chip', text: 'Version ' + A.revision })] : []), ...(A.status !== 'live' ? [el('span', { class: 'chip', text: 'Off the line' })] : []));
+    $('#chips').replaceChildren(el('span', { class: 'chip hot', text: usd(A.price) + ' a call in USDG' }), el('span', { class: 'chip', text: A.model + ' model' }), ...(A.fee_discount ? [el('span', { class: 'chip', text: 'Fee ' + A.fee_bps / 100 + '% · built with $LUX locked' })] : []), ...(A.price_fee_bps ? [el('span', { class: 'chip', text: A.price_fee_bps / 100 + '% of price to Zero Lux' })] : []), ...A.tools.map((t) => el('span', { class: 'chip', text: cfg.tools[t] })), ...(A.identity ? [el('span', { class: 'chip', text: 'ERC-8004 #' + A.identity })] : []), ...(A.connections || []).map((c) => el('span', { class: 'chip', text: 'Own tools: ' + c.name + ' · ' + c.tools.length })), ...(A.revision > 1 ? [el('span', { class: 'chip', text: 'Version ' + A.revision })] : []), ...(A.status !== 'live' ? [el('span', { class: 'chip', text: 'Off the line' })] : []));
     if (A.rating?.count) $('#chips').prepend(el('span', { class: 'chip hot', text: stars(A.rating) + (A.rating.count === 1 ? ' review' : ' reviews') }));
     if (A.free_sample) $('#chips').append(el('span', { class: 'chip', text: 'Free sample' }));
     if (A.verified_only) $('#chips').append(el('span', { class: 'chip hot', text: 'Verified agents only' }));
@@ -324,7 +329,7 @@ async function pageAgent() {
     const who = A.customers; if (who) $('#l-who').textContent = who.payers ? `${who.outside_payers} outside ${who.outside_payers === 1 ? 'customer has' : 'customers have'} paid ${usd(who.from_outside)}${who.top_outside_share != null ? `, the largest of them ${who.top_outside_share}% of that` : ''}. ${usd(who.from_insiders)} came from the owner, a pledge holder or Zero Lux's own test wallet.` : 'No one has paid this agent yet.';
     // A version 3 wallet counts outside income itself, on chain, net of refunds: show the contract's own figures.
     if (A.version >= 3 && s.externalIncome != null) $('#l-who').textContent = BigInt(s.externalIncome) + BigInt(s.insiderIncome) > 0n ? `On chain, this wallet counts ${usd(s.externalIncome)} from ${s.payerCount} outside ${s.payerCount === 1 ? 'customer' : 'customers'}${BigInt(s.externalIncome) > 0n ? `, the largest of them ${Math.round((Number(s.topPayerPaid) / Number(s.externalIncome)) * 100)}% of that` : ''}, and ${usd(s.insiderIncome)} from its owner, a pledge holder or their other wallets. ${usd(s.totalRefunded)} has been refunded to customers.` : `No one has paid this agent yet.${BigInt(s.totalRefunded || 0) > 0n ? ` ${usd(s.totalRefunded)} has been refunded to customers.` : ''}`;
-    $('#wallet').replaceChildren(addr(A.wallet)); $('#owner').replaceChildren(addr(A.owner));
+    $('#wallet').replaceChildren(addr(A.wallet)); $('#owner').replaceChildren(addr(A.owner), el('br'), el('a', { href: '/s/' + A.owner.toLowerCase(), text: 'Everything this builder sells' }));
     $('#input').placeholder = A.input_hint || 'What should it work on?'; $('#pay').textContent = 'Pay ' + usd(A.price) + ' and run'; $('#pay').disabled = A.status !== 'live';
     $('#instr').textContent = A.instructions;
     if ($('#copy-go')) { $('#copy-go').hidden = $('#copy-note').hidden = !A.copyable; $('#copy-go').href = '/create?from=' + id; }
@@ -1130,6 +1135,7 @@ async function pageDashboard() {
     $('#d-none').hidden = D.agents.length > 0; $('#d-body').hidden = !D.agents.length;
     say(D.agents.length ? `Showing ${short(D.owner)}${mine ? ', your wallet' : ''}. Figures are public and refresh about once a minute.${mine ? '' : ' Connect that wallet to withdraw.'}` : `Showing ${short(D.owner)}.`);
     if (!D.agents.length) return;
+    $('#d-shop').href = '/s/' + D.owner.toLowerCase();
     $('#d-tiles').replaceChildren(...[['Income', usd(t.income)], ['Profit', usd(t.profit)], ['Ready to withdraw', usd(t.withdrawable)], ['Paid runs', t.runs.toLocaleString('en-US')], ['Customers', t.customers.toLocaleString('en-US')], ['Last 30 days', usd(t.paid_30d)]]
       .map(([k, v]) => el('div', {}, el('span', { class: 'lbl', text: k }), el('b', { text: v }))));
     const top = Math.max(1, ...D.daily.map((d) => Number(d.paid))), idle = `${usd(t.paid_30d)} from ${t.runs_30d} ${t.runs_30d === 1 ? 'run' : 'runs'} in 30 days`;
@@ -1176,7 +1182,7 @@ async function pageDashboard() {
   else try { const got = await eth()?.request({ method: 'eth_accounts' }); if (got && got[0]) { me = got[0]; $('#d-connect').textContent = short(me); await load(me); } } catch {}
 }
 
-({ create: pageCreate, floor: pageFloor, agent: pageAgent, lock: pageLock, dashboard: pageDashboard, inbox: pageInbox, job: pageJob })[document.body.dataset.page]?.().catch(() => {});
+({ create: pageCreate, floor: pageFloor, agent: pageAgent, lock: pageLock, dashboard: pageDashboard, inbox: pageInbox, job: pageJob, shop: pageShop })[document.body.dataset.page]?.().catch(() => {});
 
 // ---- the tool shelf: paid tools anyone can list and any builder can add ----
 if ($('#shelf-page')) {
@@ -1229,5 +1235,71 @@ if ($('#shelf-page')) {
       say('Listed at ' + usd(done.data.tool.price) + ' a call. Builders can add it now.', 'ok'); e.target.reset(); await load();
     } catch (x) { say(explain(x)); }
     b.disabled = false; b.textContent = 'List it';
+  });
+}
+
+// ---- a shop: everything one builder sells ----
+async function pageShop() {
+  const key = decodeURIComponent(location.pathname.split('/')[2] || '');
+  const say = (t, cls = 'err') => { const e = $('#sp-ferr'); e.className = cls; e.textContent = t; };
+  const sign = async (from, message) => eth().request({ method: 'personal_sign', params: ['0x' + [...new TextEncoder().encode(message)].map((v) => v.toString(16).padStart(2, '0')).join(''), from] });
+  let S = null;
+  const mine = (w) => !!w && !!S && String(w).toLowerCase() === S.shop.owner.toLowerCase();
+  const owned = () => { $('#sp-own').hidden = false; $('#sp-claim').hidden = true; $('#sp-own-h').textContent = S.shop.named ? 'Change it.' : 'Name it.'; if (S.shop.named && !$('#sp-slug').value) { $('#sp-slug').value = S.shop.slug; $('#sp-title').value = S.shop.name; $('#sp-blurb').value = S.shop.about; } };
+  const load = async (k) => {
+    const r = await api('/api/shops/' + encodeURIComponent(k), null, {}, { cache: 'no-store' });
+    if (!r.ok) { $('#sp-name').textContent = 'No shop here.'; $('#sp-about').replaceChildren(r.data.error || 'There is no shop at that address.', ' ', el('a', { href: '/floor', text: 'See every agent on the Market.' })); return false; }
+    S = r.data; const sh = S.shop, t = S.totals;
+    document.title = (sh.name || 'Shop ' + short(sh.owner)) + ' · Zero Lux';
+    $('#sp-lbl').textContent = sh.named ? 'Shop' : 'Shop · not named yet';
+    $('#sp-name').textContent = sh.name || 'Shop of ' + short(sh.owner);
+    $('#sp-about').textContent = sh.about || (sh.named ? '' : 'Every agent this wallet sells on Zero Lux.');
+    $('#sp-chips').replaceChildren(
+      el('span', { class: 'chip hot', text: t.live + (t.live === 1 ? ' agent taking runs' : ' agents taking runs') }),
+      t.rating ? el('span', { class: 'chip', text: `★ ${t.rating.toFixed(1)} (${t.reviews})` }) : null,
+      el('a', { class: 'chip', href: '/dashboard?owner=' + sh.owner, text: 'Owner ' + short(sh.owner), title: 'This owner\'s public sales figures' }));
+    const list = [...S.agents].sort((a, b) => (b.status === 'live') - (a.status === 'live') || b.runs - a.runs || b.id - a.id);
+    $('#sp-list').replaceChildren(...(list.length ? list.map((a) => {
+      const card = el('a', { class: 'unit glass', href: '/a/' + a.id },
+        el('div', { class: 'row', style: 'justify-content:space-between' }, el('span', { class: 'rank', text: 'unit ' + a.id }), el('span', { class: 'chip' + (a.status === 'live' ? ' hot' : ''), text: a.status === 'live' ? usd(a.price) + ' a call' : 'Off the line' })),
+        el('h3', { text: a.name }), el('p', { text: a.tagline || '' }),
+        a.rating?.count || a.free_sample ? el('div', { class: 'row', style: 'gap:6px' }, a.rating?.count ? el('span', { class: 'chip hot', text: stars(a.rating) }) : null, a.free_sample ? el('span', { class: 'chip', text: 'Free sample' }) : null) : null,
+        el('div', { class: 'money' }, el('div', {}, el('span', { text: 'Price' }), el('b', { class: 'heat', text: usd(a.price) })), el('div', {}, el('span', { text: 'Runs' }), el('b', { text: String(a.runs) })), el('div', {}, el('span', { text: 'Model' }), el('b', { text: a.model || '' }))));
+      card.style.setProperty('--heat', '.3'); return card;
+    }) : [el('div', { class: 'empty glass', text: 'Nothing is for sale here right now.' })]));
+    $('#sp-share').hidden = false;
+    const at = sh.slug || sh.owner.toLowerCase();
+    $('#sp-link').value = location.origin + '/s/' + at;
+    $('#sp-embed').value = `<script src="${location.origin}/embed.js" data-shop="${at}"></script>`;
+    const j = $('#sp-json'); j.href = '/api/shops/' + at; j.textContent = location.host + '/api/shops/' + at;
+    return true;
+  };
+  if (!(await load(key))) return;
+  for (const id of ['#sp-link', '#sp-embed']) $(id).addEventListener('focus', (e) => e.target.select());
+  $('#sp-claim').hidden = false;
+  // A wallet this site is already connected to is recognised without asking anything of it.
+  try { const got = await eth()?.request({ method: 'eth_accounts' }); if ((got || []).some(mine)) owned(); } catch {}
+  $('#sp-connect').addEventListener('click', async () => {
+    try { const from = await connect(); if (!mine(from)) throw new Error('This shop belongs to ' + short(S.shop.owner) + '. Connect that wallet to name it.'); owned(); }
+    catch (x) { $('#sp-err').textContent = explain(x); }
+  });
+  $('#sp-form').addEventListener('submit', async (e) => {
+    e.preventDefault(); const b = $('#sp-go'); if (b.disabled) return; b.disabled = true; say('');
+    try {
+      const want = { owner: S.shop.owner, slug: $('#sp-slug').value.trim().toLowerCase(), name: $('#sp-title').value.trim(), about: $('#sp-blurb').value.trim() };
+      b.replaceChildren(el('span', { class: 'spin' }), ' Checking the name…');
+      const first = await api('/api/shops', { prepare: true, ...want });
+      if (!first.ok) throw new Error(first.data.error || 'That did not go through. Try again.');
+      b.replaceChildren(el('span', { class: 'spin' }), ' Sign in your wallet…');
+      const from = await connect(); if (!mine(from)) throw new Error('Connect the wallet that owns these agents (' + short(S.shop.owner) + ') to sign this.');
+      const signature = await sign(from, first.data.message);
+      b.replaceChildren(el('span', { class: 'spin' }), ' Saving…');
+      const done = await api('/api/shops', { ...want, time: first.data.time, signature });
+      if (!done.ok) throw new Error(done.data.error || 'That did not go through. Try again.');
+      history.replaceState(null, '', '/s/' + done.data.shop.slug);
+      await load(done.data.shop.slug); owned();
+      say('Saved. Your shop is at ' + location.host + '/s/' + done.data.shop.slug, 'ok');
+    } catch (x) { say(explain(x)); }
+    b.disabled = false; b.textContent = 'Save and sign';
   });
 }
