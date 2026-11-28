@@ -110,9 +110,13 @@ export async function reserveCovers(env, credit) {
 //  - a card payment must pass the bank's own check (3-D Secure) and be an actual card, not a saved wallet;
 //  - an account may buy CARD_DAY_ACCOUNT of card credit a day, and all accounts together CARD_DAY_ALL;
 //  - credit in an account that has ever bought by card cannot pay an agent built in the last NEW_AGENT_DAYS days
-//    (the way to cash out a stolen card is to build an agent and pay it).
+//    (the way to cash out a stolen card is to build an agent and pay it), and an agent younger than
+//    YOUNG_AGENT_DAYS can take at most YOUNG_AGENT_DAY a day from such accounts.
 // Zero Lux is told on Telegram of every card purchase and of every one of these refusals.
-export const CARD_DAY_ACCOUNT = 25_000_000, CARD_DAY_ALL = 200_000_000, NEW_AGENT_DAYS = 3;
+export const CARD_DAY_ACCOUNT = 25_000_000, CARD_DAY_ALL = 50_000_000, NEW_AGENT_DAYS = 3;
+// An agent younger than YOUNG_AGENT_DAYS can be paid at most YOUNG_AGENT_DAY a day out of accounts that have bought by
+// card, all such accounts together. The limit sits on the agent, so opening more accounts does not get round it.
+export const YOUNG_AGENT_DAYS = 30, YOUNG_AGENT_DAY = 10_000_000;
 const CARD_TOPUP = "kind = 'topup' AND id LIKE 'top:cs_%'";
 // Takes `credit` of today's room under key `k`, in one statement, and says whether it fitted.
 async function takeRoom(env, k, credit, most) {
@@ -138,6 +142,15 @@ export async function tooNewForCard(env, account, agent) {
   const made = Date.parse(String(agent?.created_at || ''));
   if (Number.isFinite(made) && Date.now() - made >= NEW_AGENT_DAYS * 86_400_000) return false;
   return !!(await env.DB.prepare(`SELECT 1 FROM credit_events WHERE account = ? AND ${CARD_TOPUP} LIMIT 1`).bind(account).first());
+}
+
+// Takes `value` of a young agent's room for card-funded pay today. True when it fitted, or when the rule does not
+// apply (an agent old enough, or an account that never bought by card).
+export async function youngAgentRoom(env, account, agent, value) {
+  const made = Date.parse(String(agent?.created_at || ''));
+  if (Number.isFinite(made) && Date.now() - made >= YOUNG_AGENT_DAYS * 86_400_000) return true;
+  if (!(await env.DB.prepare(`SELECT 1 FROM credit_events WHERE account = ? AND ${CARD_TOPUP} LIMIT 1`).bind(account).first())) return true;
+  return takeRoom(env, 'cardagent:' + agent.id, value, YOUNG_AGENT_DAY);
 }
 
 export async function checkout(request, env) {
@@ -260,6 +273,12 @@ export async function spendRun(request, env, agent, input, o) {
     if (float == null) return { reply: json({ error: 'The chain is not answering. Nothing was charged. Try again in a few seconds.', again: false }, 503) };
     if (float < BigInt(value)) { await pausedAlert(env, 'spend', `They tried to pay ${dollars(value)} from their credit for a run of agent ${agent.id} and were told paying from credit is paused.`); return { reply: json({ error: 'Paying from credit is paused for a moment. Nothing was charged, and your credit is untouched.' }, 503) }; }
     const refused = await o.admit(); if (refused) return { reply: refused };
+    // The last test, so a run refused for another reason has not used any of a young agent's room for the day.
+    if (!(await youngAgentRoom(env, account, agent, value))) {
+      if (o.revoke) await o.revoke().catch(() => {});
+      await pausedAlert(env, 'youngagent:' + agent.id, `They tried to pay ${dollars(value)} of card credit (account ${account.slice(0, 8)}) to agent ${agent.id}, which is under ${YOUNG_AGENT_DAYS} days old and has reached ${dollars(YOUNG_AGENT_DAY)} of card-funded pay today. That was refused.`);
+      return { reply: json({ error: `An agent in its first ${YOUNG_AGENT_DAYS} days can be paid ${dollars(YOUNG_AGENT_DAY)} a day from credit bought by card, and this one has reached that for today. Nothing was charged, and your credit is untouched. Try again tomorrow, or pay in USDG.` }, 429) };
+    }
     const meta = JSON.stringify({ value: String(value), validBefore: String(Math.floor(Date.now() / 1000) + 840), agent: agent.id, ...(o.meta || {}) });
     // One statement: the row is written only if the account's rows still add up to at least the price.
     const made = await env.DB.prepare(
