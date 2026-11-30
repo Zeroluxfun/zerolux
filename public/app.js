@@ -1,4 +1,4 @@
-// Zero Lux product pages: the line (create), the floor, and one unit.
+// Zero Lux product pages: the line (create), the floor, and one agent.
 // No libraries. Chain writes go through the visitor's own wallet.
 const $ = (s, el = document) => el.querySelector(s);
 const el = (tag, props = {}, ...kids) => {
@@ -195,14 +195,14 @@ async function pageFloor() {
     const r = await api('/api/agents'); if (!r.ok) { box.replaceChildren(el('div', { class: 'empty glass', text: 'The floor is not answering. Try again in a moment.' })); return; }
     const { agents, totals } = r.data;
     $('#t-agents').textContent = totals.agents; $('#t-runs').textContent = totals.runs.toLocaleString('en-US'); $('#t-income').textContent = usd(totals.income, 2); $('#t-profit').textContent = usd(totals.profit, 2);
-    if (!agents.length) { box.replaceChildren(el('div', { class: 'empty glass' }, el('p', { text: 'Nothing on the line yet.' }), el('p', {}, el('a', { class: 'pill', href: '/create', text: 'Build the first unit' })))); return; }
+    if (!agents.length) { box.replaceChildren(el('div', { class: 'empty glass' }, el('p', { text: 'Nothing on the line yet.' }), el('p', {}, el('a', { class: 'pill', href: '/create', text: 'Build the first agent' })))); return; }
     agents.sort((a, b) => Number(BigInt(b.stats?.profit || 0) - BigInt(a.stats?.profit || 0)) || b.runs - a.runs || b.id - a.id);
     const top = Math.max(1, ...agents.map((a) => Number(a.stats?.profit || 0)));
     box.replaceChildren(...agents.map((a, i) => {
       const heat = Number(a.stats?.profit || 0) / top; // 0 cold .. 1 white-hot
       const glow = heat > .75 ? '#FFB000' : heat > .4 ? '#FF4B1F' : heat > .1 ? '#C2185B' : '#5B1A9E';
       const card = el('a', { class: 'unit glass', href: '/a/' + a.id },
-        el('div', { class: 'row', style: 'justify-content:space-between' }, el('span', { class: 'rank', text: '#' + (i + 1) + ' · unit ' + a.id }), el('span', { class: 'chip' + (a.status === 'live' ? ' hot' : ''), text: a.status === 'live' ? usd(a.price) + ' a call' : 'Off the line' })),
+        el('div', { class: 'row', style: 'justify-content:space-between' }, el('span', { class: 'rank', text: '#' + (i + 1) + ' · agent ' + a.id }), el('span', { class: 'chip' + (a.status === 'live' ? ' hot' : ''), text: a.status === 'live' ? usd(a.price) + ' a call' : 'Off the line' })),
         el('h3', { text: a.name }), el('p', { text: a.tagline || '' }),
         a.rating?.count || a.free_sample ? el('div', { class: 'row', style: 'gap:6px' }, a.rating?.count ? el('span', { class: 'chip hot', text: stars(a.rating) }) : null, a.free_sample ? el('span', { class: 'chip', text: 'Free sample' }) : null) : null,
         el('div', { class: 'money' }, el('div', {}, el('span', { text: 'Earned' }), el('b', { text: usd(a.stats?.income) })), el('div', {}, el('span', { text: 'Profit' }), el('b', { class: 'heat', text: usd(a.stats?.profit) })), el('div', {}, el('span', { text: 'Runs' }), el('b', { text: String(a.runs) }))),
@@ -214,7 +214,7 @@ async function pageFloor() {
   await draw(); setInterval(() => { if (!document.hidden) draw(); }, 60_000);
 }
 
-// ---- one unit ----
+// ---- one agent ----
 async function pageAgent() {
   const id = location.pathname.split('/')[2];
   // The owner's unsaved skills (src/skills.js): rows of name, when to use it, and what it says.
@@ -240,7 +240,7 @@ async function pageAgent() {
   let pPhoto, pDirty = false, ownerAsked = false;
   const botFace = () => '/media/bots/bot-' + String((A.id % 12) + 1).padStart(2, '0') + '.webp';
   const psay = (t, cls = 'err') => { const e = $('#perr'); e.className = cls; e.textContent = t; };
-  // The owner's unsaved changes to what the unit does: the model and tools picked, and whether anything was touched.
+  // The owner's unsaved changes to what the agent does: the model and tools picked, and whether anything was touched.
   let eModel, eTools = new Set(), eDirty = false;
   // Its connections to outside tool servers, as rows of the form: a name, an address, the fingerprint of a saved key
   // (`key`) or a key just typed (`secret`), and the tools found when it was last saved. cDirty: a row was touched.
@@ -288,6 +288,7 @@ async function pageAgent() {
   function drawRevise() {
     if (!$('#revise') || eDirty) return;
     eSkills = (A.skills || []).map((k) => ({ ...k })); skillsTouched = false; drawSkills();
+    if ($('#e-learn')) $('#e-learn').checked = !!A.learns;
     $('#e-name').value = A.name; $('#e-hint').value = A.input_hint || ''; $('#e-instr').value = A.instructions; $('#e-price').value = (Number(A.price) / 1e6).toFixed(2);
     eModel = A.model_key; eTools = new Set(A.tools);
     eConns = (A.connections || []).map((c) => ({ name: c.name, url: c.url, key: c.key, secret: '', tools: c.tools })); cDirty = false; drawConns();
@@ -328,7 +329,7 @@ async function pageAgent() {
   // `fresh` skips the browser's short-lived copy, for straight after the owner saved something.
   const load = async (fresh) => {
     const r = await api('/api/agents/' + id, null, {}, fresh === true ? { cache: 'reload' } : {});
-    if (!r.ok) { $('main').replaceChildren(el('div', { class: 'empty glass', text: 'No unit with that number.' })); return false; }
+    if (!r.ok) { $('main').replaceChildren(el('div', { class: 'empty glass', text: 'No agent with that number.' })); return false; }
     A = r.data.agent; const s = A.stats || {};
     document.title = A.name + ' · Zero Lux';
     $('#name').textContent = A.name; $('#tag').textContent = A.tagline || A.job;
@@ -348,6 +349,9 @@ async function pageAgent() {
     $('#wallet').replaceChildren(addr(A.wallet)); $('#owner').replaceChildren(addr(A.owner), el('br'), el('a', { href: '/s/' + A.owner.toLowerCase(), text: 'Everything this builder sells' }));
     $('#input').placeholder = A.input_hint || 'What should it work on?'; $('#pay').textContent = 'Pay ' + usd(A.price) + ' and run'; $('#pay').disabled = A.status !== 'live';
     $('#instr').textContent = A.instructions;
+    // What it has learned: lessons it wrote for itself after its own runs, when its owner has learning on.
+    const learnt = A.lessons || [];
+    $('#lessons-view')?.replaceChildren(...(A.learns ? [el('p', { class: 'lbl', text: 'Lessons it wrote for itself from its own runs' }), ...(learnt.length ? learnt.map((l) => el('p', { class: 'note', text: '· ' + l.text })) : [el('p', { class: 'note', text: 'None yet. It writes one when a run teaches it something.' })])] : []));
     // Its skills: what each is for, and what it says when opened.
     $('#skills-view').replaceChildren(...((A.skills || []).length ? [el('p', { class: 'lbl', text: 'Skills it opens when a job calls for them' }), ...A.skills.map((k) => el('details', {}, el('summary', { class: 'note', text: k.name + ': ' + k.description }), el('pre', { style: 'margin-top:8px;max-height:260px;overflow:auto', text: k.body || '' })))] : []));
     if ($('#copy-go')) { $('#copy-go').hidden = $('#copy-note').hidden = !A.copyable; $('#copy-go').href = '/create?from=' + id; }
@@ -365,8 +369,8 @@ async function pageAgent() {
     $('#curl').textContent = `curl -X POST https://zerolux.fun/a/${A.id}/run \\\n  -H 'content-type: application/json' \\\n  -d '{"input": "..."}'\n# answers 402 with the USDG payment to sign; see https://zerolux.fun/skill.md`;
     const lien = s.lien, lb = $('#lien');
     lb.replaceChildren(lien
-      ? el('p', {}, `${lien.bps / 100}% of this unit's profit is pledged to `, addr(lien.payee), `. Paid so far ${usd(lien.paid)}${lien.cap !== '0' ? ' of ' + usd(lien.cap) : ', with no cap'}; ${usd(lien.unpaid)} waiting to be sent. `, el('button', { class: 'pill quiet sm', id: 'settle', text: 'Send it now' }))
-      : el('p', { class: 'note', text: 'No share of this unit\'s profit is pledged. Its owner keeps all of it.' }));
+      ? el('p', {}, `${lien.bps / 100}% of this agent's profit is pledged to `, addr(lien.payee), `. Paid so far ${usd(lien.paid)}${lien.cap !== '0' ? ' of ' + usd(lien.cap) : ', with no cap'}; ${usd(lien.unpaid)} waiting to be sent. `, el('button', { class: 'pill quiet sm', id: 'settle', text: 'Send it now' }))
+      : el('p', { class: 'note', text: 'No share of this agent\'s profit is pledged. Its owner keeps all of it.' }));
     $('#settle')?.addEventListener('click', () => act('settleLien', ''));
     $('#recent').replaceChildren(...(r.data.recent.length ? r.data.recent.map((x) => el('tr', {}, el('td', { text: x.created_at.slice(0, 16).replace('T', ' ') }), el('td', { class: 'mono', text: short(x.payer) }), el('td', { text: usd(x.paid) }), el('td', { text: x.cost == null ? '' : usd(Math.round(x.cost * (1 + cfg.markupBps / 1e4))) }), el('td', {}, tx(x.pay_tx)), el('td', {}, el('a', { href: '/api/runs/' + x.id, text: 'open', target: '_blank', rel: 'noopener' })))) : [el('tr', {}, el('td', { colspan: '6', class: 'note', text: 'No paid runs yet.' }))]));
     $('#o-avail').textContent = usd(s.withdrawable); $('#o-held').textContent = lien ? usd(BigInt(s.balance || 0) - BigInt(s.withdrawable || 0)) : usd(0);
@@ -377,22 +381,22 @@ async function pageAgent() {
     drawHire(); drawFeature(); drawProfile(); drawRevise();
     return true;
   };
-  // Version 3: which other units this one may hire during a run. The list lives on the wallet contract and only its owner can change it.
+  // Version 3: which other agents this one may hire during a run. The list lives on the wallet contract and only its owner can change it.
   const listed = () => A.can_hire_agents || [];
   const drawHire = () => {
-    // What a customer should know before paying: this unit may pay other units out of the job. Names are set as text, never as markup.
+    // What a customer should know before paying: this agent may pay other agents out of the job. Names are set as text, never as markup.
     let t = $('#hire-terms'); if (!t && $('#hire')) { t = el('p', { class: 'note', id: 'hire-terms' }); $('#hire').append(t); }
-    if (t) { t.hidden = !listed().length; t.textContent = listed().length ? 'During a run this unit may pay up to half of the job\'s budget to ' + listed().map((x) => `unit ${x.agent_id} "${x.name}"`).join(', ') + '. Money paid to a hired unit that delivered is not refunded, even if the job itself fails.' : ''; }
+    if (t) { t.hidden = !listed().length; t.textContent = listed().length ? 'During a run this agent may pay up to half of the job\'s budget to ' + listed().map((x) => `agent ${x.agent_id} "${x.name}"`).join(', ') + '. Money paid to a hired agent that delivered is not refunded, even if the job itself fails.' : ''; }
     // The same for outside tool servers its owner connected: a customer is told before paying where parts of a request may go.
     let ct = $('#conn-terms'); if (!ct && $('#hire')) { ct = el('p', { class: 'note', id: 'conn-terms' }); $('#hire').append(ct); }
     const cs = A.connections || [];
-    if (ct) { ct.hidden = !cs.length; ct.textContent = cs.length ? 'During a run this unit may send parts of your request to outside tool servers its owner connected: ' + cs.map((c) => `${c.name} (${c.host}: ${c.tools.map((t) => t.name).join(', ')})`).join('; ') + '. Zero Lux does not run them.' : ''; }
+    if (ct) { ct.hidden = !cs.length; ct.textContent = cs.length ? 'During a run this agent may send parts of your request to outside tool servers its owner connected: ' + cs.map((c) => `${c.name} (${c.host}: ${c.tools.map((t) => t.name).join(', ')})`).join('; ') + '. Zero Lux does not run them.' : ''; }
     // And for paid tools: where parts of a request may go, and that the run pays them out of its own budget.
     let pt = $('#paid-terms'); if (!pt && $('#hire')) { pt = el('p', { class: 'note', id: 'paid-terms' }); $('#hire').append(pt); }
     const ps = A.version >= 3 ? A.paid_tools || [] : [];
-    if (pt) { pt.hidden = !ps.length; pt.textContent = ps.length ? 'During a run this unit may send parts of your request to paid tools its owner chose, and pay them out of the run\'s budget: ' + ps.map((t) => `${t.name} (${t.host}, up to ${usd(t.max)} a call)`).join('; ') + '. You pay the price shown and nothing more. Zero Lux does not run them.' : ''; }
+    if (pt) { pt.hidden = !ps.length; pt.textContent = ps.length ? 'During a run this agent may send parts of your request to paid tools its owner chose, and pay them out of the run\'s budget: ' + ps.map((t) => `${t.name} (${t.host}, up to ${usd(t.max)} a call)`).join('; ') + '. You pay the price shown and nothing more. Zero Lux does not run them.' : ''; }
     const l = $('#ch-list'); if (!l) return;
-    l.replaceChildren(...(listed().length ? listed().map((x) => el('span', { style: 'display:block', text: `Unit ${x.agent_id} "${x.name}" · ${usd(x.price)} a call · wallet ${x.wallet}` })) : ['This unit cannot hire any other unit yet.']));
+    l.replaceChildren(...(listed().length ? listed().map((x) => el('span', { style: 'display:block', text: `Agent ${x.agent_id} "${x.name}" · ${usd(x.price)} a call · wallet ${x.wallet}` })) : ['This agent cannot hire any other unit yet.']));
   };
   if (!(await load())) return;
   if (A.version >= 3 && $('#oerr')) {
@@ -400,22 +404,22 @@ async function pageAgent() {
       el('p', { class: 'lbl', text: 'Units this one can hire during a run' }), el('p', { class: 'note', id: 'ch-list' }),
       el('label', {}, el('span', { text: 'Unit number' }), el('input', { id: 'ch-id', type: 'number', min: '0', step: '1', autocomplete: 'off' })),
       el('p', { class: 'note', id: 'ch-check' }),
-      el('button', { class: 'pill quiet sm', id: 'ch-add', text: 'Allow it to hire this unit' }), el('button', { class: 'pill quiet sm', id: 'ch-del', type: 'button', text: 'Stop it hiring this unit' })));
+      el('button', { class: 'pill quiet sm', id: 'ch-add', text: 'Allow it to hire this agent' }), el('button', { class: 'pill quiet sm', id: 'ch-del', type: 'button', text: 'Stop it hiring this agent' })));
     drawHire();
-    // Two presses: the first shows exactly which unit this is and what allowing it means, the second sends it from the owner's wallet.
+    // Two presses: the first shows exactly which agent this is and what allowing it means, the second sends it from the owner's wallet.
     let ready = null;
-    const reset = () => { ready = null; $('#ch-check').textContent = ''; $('#ch-add').textContent = 'Allow it to hire this unit'; $('#ch-del').textContent = 'Stop it hiring this unit'; };
+    const reset = () => { ready = null; $('#ch-check').textContent = ''; $('#ch-add').textContent = 'Allow it to hire this agent'; $('#ch-del').textContent = 'Stop it hiring this agent'; };
     $('#ch-id').addEventListener('input', reset);
     const setHire = async (allowed) => {
       try {
-        const n = $('#ch-id').value.trim(); if (!/^\d{1,9}$/.test(n)) throw new Error('Enter a unit number.');
-        if (Number(n) === A.id) throw new Error('A unit cannot hire itself.');
+        const n = $('#ch-id').value.trim(); if (!/^\d{1,9}$/.test(n)) throw new Error('Enter an agent number.');
+        if (Number(n) === A.id) throw new Error('An agent cannot hire itself.');
         if (ready && ready.n === n && ready.allowed === allowed) { const w = ready.wallet; reset(); return act('setPayable', word(w) + uintWord(allowed ? 1 : 0)); }
-        const r = await api('/api/agents/' + n); if (!r.ok) throw new Error('No unit with that number.');
+        const r = await api('/api/agents/' + n); if (!r.ok) throw new Error('No agent with that number.');
         const T = r.data.agent;
-        if (allowed && !(T.version >= 3 && T.version === A.version)) throw new Error('A unit can only hire units on its own wallet version (' + A.version + ').');
+        if (allowed && !(T.version >= 3 && T.version === A.version)) throw new Error('An agent can only hire agents on its own wallet version (' + A.version + ').');
         reset(); ready = { n, allowed, wallet: T.wallet };
-        $('#ch-check').textContent = `Unit ${T.id} "${T.name}" · ${usd(T.price)} a call · wallet ${T.wallet}. ` + (allowed ? 'If you allow this, your unit will be able to pay that unit out of customers\' jobs, up to half of a job\'s budget, and that money is not refunded to the customer when that unit delivers. Press again to confirm.' : 'Your unit will no longer be able to pay that unit. Press again to confirm.');
+        $('#ch-check').textContent = `Agent ${T.id} "${T.name}" · ${usd(T.price)} a call · wallet ${T.wallet}. ` + (allowed ? 'If you allow this, your agent will be able to pay that agent out of customers\' jobs, up to half of a job\'s budget, and that money is not refunded to the customer when that agent delivers. Press again to confirm.' : 'Your agent will no longer be able to pay that agent. Press again to confirm.');
         $(allowed ? '#ch-add' : '#ch-del').textContent = 'Confirm';
         oerr('');
       } catch (x) { oerr(explain(x)); }
@@ -439,7 +443,7 @@ async function pageAgent() {
       await new Promise((s) => setTimeout(s, 5000));
     }
     // What happens to a payment nobody collects depends on the wallet version: a version 3 wallet sends it back, older ones keep it.
-    if (r.data.again) throw new Error('This is taking longer than it should. Your payment is safe: press the button again to pick the run up, within 15 minutes.' + (A.version >= 3 ? ' After that it is returned to your wallet, less what the attempts cost and the network charge' + (A.can_hire_agents?.length ? ', and less anything it paid a unit it hired.' : '.') : ''));
+    if (r.data.again) throw new Error('This is taking longer than it should. Your payment is safe: press the button again to pick the run up, within 15 minutes.' + (A.version >= 3 ? ' After that it is returned to your wallet, less what the attempts cost and the network charge' + (A.can_hire_agents?.length ? ', and less anything it paid an agent it hired.' : '.') : ''));
     // The ticket is only let go on a result or an answer that says this payment is finished.
     if (!r.ok && !r.data.final) throw new Error((r.data.error || 'Something went wrong.') + ' Your payment is kept: press the button again to pick the run up.');
     keep(null);
@@ -462,8 +466,8 @@ async function pageAgent() {
       $('#file-list').replaceChildren(...files.map((f) => el('span', { class: 'chip' }, f.name + (f.note ? ' · ' + f.note : '') + (f.kind === 'text' ? ' · ' + num(f.chars) + ' characters' : ''), el('button', { class: 'chipx', type: 'button', 'aria-label': 'Remove ' + f.name, text: '×', onclick: () => { files.splice(files.indexOf(f), 1); drawFiles(); } }))));
       const used = files.reduce((n, f) => n + (f.kind === 'image' ? FL.picture_counts_as : f.chars), 0);
       $('#file-note').textContent = !files.length ? `Up to ${FL.max} files: PDF, Word, Excel, text, CSV or pictures. A file is read in your browser; only its text, or a scaled-down picture, is sent, and it is deleted after ${FL.keep_days} days.`
-        : used > room ? `These come to about ${num(used)} characters. One run of this unit reads about the first ${num(room)}, so the end will be left out.`
-          : `One run of this unit reads up to about ${num(room)} characters of files. These fit.`;
+        : used > room ? `These come to about ${num(used)} characters. One run of this agent reads about the first ${num(room)}, so the end will be left out.`
+          : `One run of this agent reads up to about ${num(room)} characters of files. These fit.`;
       $('#file-add').disabled = files.length >= FL.max;
     };
     $('#file-add').addEventListener('click', () => $('#file-pick').click());
@@ -485,7 +489,7 @@ async function pageAgent() {
       const held = kept();
       if (held && Date.now() - held.at < 40 * 60_000) { b.replaceChildren(el('span', { class: 'spin' }), ' Working…'); await collect(held.ticket, held.input); b.disabled = false; b.textContent = 'Pay ' + usd(A.price) + ' and run'; return; }
       const need = await api(`/a/${id}/run`, { input });
-      if (need.status !== 402) throw new Error(need.data.error || 'This unit is not taking runs right now.');
+      if (need.status !== 402) throw new Error(need.data.error || 'This agent is not taking runs right now.');
       const from = await connect(); const sign = need.data.sign;
       const nonce = '0x' + [...crypto.getRandomValues(new Uint8Array(32))].map((x) => x.toString(16).padStart(2, '0')).join('');
       const message = { from, ...sign.message, validBefore: String(Math.floor(Date.now() / 1000) + 600), nonce };
@@ -505,7 +509,7 @@ async function pageAgent() {
     const KEEPS = 'zl-sample-' + id, sb = $('#sample');
     $('#samplebox').hidden = false;
     sb.addEventListener('click', async () => {
-      const input = withFiles($('#input').value.trim()); if (!input) { $('#input').focus(); say('Write what the unit should work on first.'); return; }
+      const input = withFiles($('#input').value.trim()); if (!input) { $('#input').focus(); say('Write what the agent should work on first.'); return; }
       sb.disabled = true; say(''); sb.replaceChildren(el('span', { class: 'spin' }), ' Working…');
       let w = null; try { w = JSON.parse(sessionStorage.getItem(KEEPS) || 'null'); } catch {}
       if (!w) { w = { ticket: [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join(''), input }; try { sessionStorage.setItem(KEEPS, JSON.stringify(w)); } catch {} }
@@ -513,7 +517,7 @@ async function pageAgent() {
         const r = await (await ZL).sample(id, w.input, { origin: location.origin, ticket: w.ticket });
         try { sessionStorage.removeItem(KEEPS); } catch {}
         $('#out').hidden = false; $('#out').replaceChildren(...(await answer(r.output)), keepRow(r.output, $('#out'))); $('#rate').replaceChildren();
-        $('#receipt').replaceChildren('Free sample, paid for by this unit\'s owner · ', tx(r.tx)); say('');
+        $('#receipt').replaceChildren('Free sample, paid for by this agent\'s owner · ', tx(r.tx)); say('');
         $('#samplebox').hidden = true; setTimeout(load, 9000);
       } catch (x) {
         if (x?.final !== false) { try { sessionStorage.removeItem(KEEPS); } catch {} }
@@ -531,7 +535,7 @@ async function pageAgent() {
       e.preventDefault(); const b = $('#vo-save'); b.disabled = true; vsay('');
       try {
         const from = await connect();
-        if (from.toLowerCase() !== A.owner.toLowerCase()) throw new Error('Connect the wallet that owns this unit (' + short(A.owner) + ').');
+        if (from.toLowerCase() !== A.owner.toLowerCase()) throw new Error('Connect the wallet that owns this agent (' + short(A.owner) + ').');
         const path = '/api/agents/' + id + '/verified', want = { required: $('#vo-on').checked };
         const first = await api(path, { prepare: true, ...want });
         if (!first.ok) throw new Error(first.data.error || 'That did not go through. Try again.');
@@ -541,7 +545,7 @@ async function pageAgent() {
         const r = await api(path, { ...want, time: first.data.time, signature });
         if (!r.ok) throw new Error(r.data.error || 'That did not go through. Try again.');
         delete $('#voform').dataset.touched; await load(true);
-        vsay(r.data.required ? 'Saved. This unit now takes work only from verified agents.' : 'Saved. Anyone can hire this unit.', 'ok');
+        vsay(r.data.required ? 'Saved. This agent now takes work only from verified agents.' : 'Saved. Anyone can hire this agent.', 'ok');
       } catch (x) { vsay(explain(x)); }
       b.disabled = false; b.textContent = 'Save';
     });
@@ -555,7 +559,7 @@ async function pageAgent() {
       e.preventDefault(); const b = $('#cp-save'); b.disabled = true; csay('');
       try {
         const from = await connect();
-        if (from.toLowerCase() !== A.owner.toLowerCase()) throw new Error('Connect the wallet that owns this unit (' + short(A.owner) + ').');
+        if (from.toLowerCase() !== A.owner.toLowerCase()) throw new Error('Connect the wallet that owns this agent (' + short(A.owner) + ').');
         const path = '/api/agents/' + id + '/copying', want = { allow: $('#cp-on').checked };
         const first = await api(path, { prepare: true, ...want });
         if (!first.ok) throw new Error(first.data.error || 'That did not go through. Try again.');
@@ -579,7 +583,7 @@ async function pageAgent() {
       e.preventDefault(); const b = $('#sm-save'); b.disabled = true; ssay('');
       try {
         const from = await connect();
-        if (from.toLowerCase() !== A.owner.toLowerCase()) throw new Error('Connect the wallet that owns this unit (' + short(A.owner) + ').');
+        if (from.toLowerCase() !== A.owner.toLowerCase()) throw new Error('Connect the wallet that owns this agent (' + short(A.owner) + ').');
         const want = { on: $('#sm-on').checked, per_day: Number($('#sm-day').value) };
         let code = null; try { code = localStorage.getItem('zl-credit'); } catch {}
         if (want.on && !/^[0-9a-f]{64}$/.test(code || '')) throw new Error('Samples are paid from your Zero Lux credit. Buy credit by card first (Pay by card, above), then save again.');
@@ -592,7 +596,7 @@ async function pageAgent() {
         const r = await api(path, { ...want, time: first.data.time, signature }, head);
         if (!r.ok) throw new Error(r.data.error || 'That did not go through. Try again.');
         delete $('#sampleform').dataset.touched; await load(true);
-        ssay(r.data.on ? 'Saved. Visitors can now try this unit once for free.' : 'Saved. The free sample is off.', 'ok');
+        ssay(r.data.on ? 'Saved. Visitors can now try this agent once for free.' : 'Saved. The free sample is off.', 'ok');
       } catch (x) { ssay(explain(x)); }
       b.disabled = false; b.textContent = 'Save free sample';
     });
@@ -627,7 +631,7 @@ async function pageAgent() {
       if (came.startsWith('cs_')) {
         say('Checking your card payment…', 'note');
         let r; for (let i = 0; i < 6; i++) { r = await api('/api/credits/confirm', { session: came }); if (r.ok || !r.data.again) break; await new Promise((s) => setTimeout(s, 2500)); }
-        say(r.ok ? `Added ${usd(r.data.credit, 2)} of credit. Press the button to run this unit.` : (r.data.error || 'The card payment could not be confirmed.'), r.ok ? 'ok' : 'err');
+        say(r.ok ? `Added ${usd(r.data.credit, 2)} of credit. Press the button to run this agent.` : (r.data.error || 'The card payment could not be confirmed.'), r.ok ? 'ok' : 'err');
       }
     }
     await refresh();
@@ -649,7 +653,7 @@ async function pageAgent() {
     go.addEventListener('click', async () => {
       const waiting = ss.get(KEEPC), input = withFiles($('#input').value.trim());
       if (!waiting && !(bal >= Number(A.price))) { $('#card-packs').hidden = !$('#card-packs').hidden; return; }
-      if (!waiting && !input) { $('#input').focus(); say('Write what the unit should work on first.'); return; }
+      if (!waiting && !input) { $('#input').focus(); say('Write what the agent should work on first.'); return; }
       go.disabled = true; say(''); go.replaceChildren(el('span', { class: 'spin' }), ' Working…');
       try { const w = waiting || { ticket: rnd(16), input }; ss.set(KEEPC, w); await runCard(w.ticket, w.input); } catch (x) { say(explain(x)); }
       await refresh();
@@ -663,7 +667,7 @@ async function pageAgent() {
       if (r.ok && r.data.url) { location.href = r.data.url; return; }
       b.disabled = false; say(r.data.error || 'The card checkout could not be opened.');
     });
-    // ---- a standing order: this unit, run on a schedule or a price watch, paid from the same credit ----
+    // ---- a standing order: this agent, run on a schedule or a price watch, paid from the same credit ----
     if ($('#orderbox') && cfg.orders) {
       $('#orderbox').hidden = false;
       $('#or-hour').replaceChildren(...Array.from({ length: 24 }, (_, h) => el('option', { value: String(h), text: 'at ' + new Date(2020, 0, 1, h).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), ...(h === 9 ? { selected: '' } : {}) })));
@@ -672,7 +676,7 @@ async function pageAgent() {
       $('#or-every').addEventListener('change', shape); shape();
       $('#or-go').addEventListener('click', async () => {
         const input = withFiles($('#input').value.trim()), every = $('#or-every').value, b = $('#or-go');
-        if (!input) { $('#input').focus(); say('Write what the unit should work on each time.'); return; }
+        if (!input) { $('#input').focus(); say('Write what the agent should work on each time.'); return; }
         if (!code() || !(bal >= Number(A.price))) { $('#card-packs').hidden = false; say('A standing order is paid from credit. Buy credit by card first, then press Start again.'); return; }
         // The time is chosen in the visitor's own clock and sent as the matching hour (and weekday) in UTC.
         const t = new Date(); t.setHours(Number($('#or-hour').value), 0, 0, 0);
@@ -682,11 +686,11 @@ async function pageAgent() {
         const r = await api('/api/subs', want, { 'x-credits': code() });
         b.disabled = false;
         if (!r.ok) { say(r.data.error || 'That did not go through. Try again.'); return; }
-        say(every === 'watch' ? 'Watching. When the price crosses your line, this unit runs and the result goes to your inbox.' : 'Started. The first run is on its way; results go to your inbox.', 'ok');
+        say(every === 'watch' ? 'Watching. When the price crosses your line, this agent runs and the result goes to your inbox.' : 'Started. The first run is on its way; results go to your inbox.', 'ok');
         $('#or-note').replaceChildren(el('a', { href: '/inbox', text: 'Open your inbox' }));
       });
     }
-    // ---- a long job: this unit run in steps on one big piece of work, paid from the same credit ----
+    // ---- a long job: this agent run in steps on one big piece of work, paid from the same credit ----
     if ($('#jobbox') && cfg.jobs) {
       $('#jobbox').hidden = false;
       $('#jb-steps').replaceChildren(...cfg.jobs.steps.map((n, i) => el('option', { value: String(n), text: `Up to ${n} runs, at most ${usd(n * Number(A.price))}`, ...(i === 1 ? { selected: '' } : {}) })));
@@ -807,7 +811,7 @@ async function pageAgent() {
     $('#p-prev').src = typeof pPhoto === 'string' ? 'data:image/jpeg;base64,' + pPhoto : pPhoto === null ? botFace() : A.photo || botFace();
     $('#p-clear').hidden = !(typeof pPhoto === 'string' || (pPhoto === undefined && A.photo));
     $('#face-edit').textContent = A.photo ? 'Change picture' : 'Add a picture';
-    // A wallet already connected to this site that owns the unit gets the button beside the picture. Asking which accounts are connected opens no prompt.
+    // A wallet already connected to this site that owns the agent gets the button beside the picture. Asking which accounts are connected opens no prompt.
     if (!ownerAsked && A.owner) {
       ownerAsked = true;
       try { eth()?.request({ method: 'eth_accounts' }).then((got) => { if ((got || []).some((w) => String(w).toLowerCase() === A.owner.toLowerCase())) $('#face-edit').hidden = false; }).catch(() => {}); } catch {}
@@ -849,7 +853,7 @@ async function pageAgent() {
       e.preventDefault(); const b = $('#p-save'); if (b.disabled) return; b.disabled = true; psay('');
       try {
         const from = await connect();
-        if (from.toLowerCase() !== A.owner.toLowerCase()) throw new Error('Connect the wallet that owns this unit (' + short(A.owner) + ').');
+        if (from.toLowerCase() !== A.owner.toLowerCase()) throw new Error('Connect the wallet that owns this agent (' + short(A.owner) + ').');
         const want = { tagline: $('#p-tag').value, x: $('#p-x').value, site: $('#p-site').value };
         let tag; // how the picture is named in the words to sign
         if (typeof pPhoto === 'string') {
@@ -873,7 +877,7 @@ async function pageAgent() {
     });
   }
 
-  // ---- change what the unit does: a new version, saved with a signed message exactly as the profile is ----
+  // ---- change what the agent does: a new version, saved with a signed message exactly as the profile is ----
   if ($('#revise')) {
     for (const i of ['#e-name', '#e-hint', '#e-instr', '#e-price']) $(i).addEventListener('input', () => { eDirty = true; });
     $('#e-addconn').addEventListener('click', () => { if (eConns.length < MAX_CONNS) { eConns.push({ name: '', url: '', key: null, secret: '', tools: [] }); eDirty = cDirty = true; drawConns(); } });
@@ -889,9 +893,10 @@ async function pageAgent() {
       e.preventDefault(); const b = $('#e-save'); if (b.disabled) return; b.disabled = true; esay('');
       try {
         const from = await connect();
-        if (from.toLowerCase() !== A.owner.toLowerCase()) throw new Error('Connect the wallet that owns this unit (' + short(A.owner) + ').');
+        if (from.toLowerCase() !== A.owner.toLowerCase()) throw new Error('Connect the wallet that owns this agent (' + short(A.owner) + ').');
         const want = { name: $('#e-name').value, input_hint: $('#e-hint').value, instructions: $('#e-instr').value, model: eModel, tools: [...eTools], price_usd: Number($('#e-price').value) };
         // Skills are sent only when one was touched. A box holding a whole SKILL.md is sent as it is and read on the other side.
+        if ($('#e-learn')) want.learn = $('#e-learn').checked;
         if (skillsTouched) want.skills = eSkills.filter((k) => (k.name || k.description || k.body || '').trim()).map((k) => (!k.name.trim() && !k.description.trim() && k.body.trim().startsWith('---') ? { text: k.body } : { name: k.name, description: k.description, body: k.body }));
         // Connections are sent only when a row was touched; otherwise they stay exactly as they are. The first step asks
         // each server for its tools; the second sends back the list that came from it, so what is signed is what is saved.
@@ -924,7 +929,7 @@ async function pageAgent() {
   async function act(fn, args) {
     try {
       const from = await connect();
-      if (fn !== 'settleLien' && from.toLowerCase() !== A.owner.toLowerCase()) throw new Error('Connect the wallet that owns this unit (' + short(A.owner) + ').');
+      if (fn !== 'settleLien' && from.toLowerCase() !== A.owner.toLowerCase()) throw new Error('Connect the wallet that owns this agent (' + short(A.owner) + ').');
       const h = await sendTx(from, A.wallet, cfg.selectors[fn] + args);
       oerr('Sent. It shows here within a minute. Transaction ' + short(h), 'ok'); setTimeout(load, 65_000);
     } catch (e) { oerr(explain(e)); }
@@ -946,7 +951,7 @@ async function pageAgent() {
   $('#nameit')?.addEventListener('click', async () => {
     try {
       const from = await connect();
-      if (from.toLowerCase() !== A.owner.toLowerCase()) throw new Error('Connect the wallet that owns this unit (' + short(A.owner) + ').');
+      if (from.toLowerCase() !== A.owner.toLowerCase()) throw new Error('Connect the wallet that owns this agent (' + short(A.owner) + ').');
       const deadline = Math.floor(Date.now() / 1000) + 240;
       const sig = await eth().request({ method: 'eth_signTypedData_v4', params: [from, JSON.stringify({
         domain: { name: 'ERC8004IdentityRegistry', version: '1', chainId: cfg.chainId, verifyingContract: cfg.identity },
@@ -1276,12 +1281,12 @@ async function pageShop() {
     $('#sp-about').textContent = sh.about || (sh.named ? '' : 'Every agent this wallet sells on Zero Lux.');
     $('#sp-chips').replaceChildren(
       el('span', { class: 'chip hot', text: t.live + (t.live === 1 ? ' agent taking runs' : ' agents taking runs') }),
-      t.rating ? el('span', { class: 'chip', text: `★ ${t.rating.toFixed(1)} (${t.reviews})` }) : null,
+      t.rating ? el('span', { class: 'chip', text: `★ ${t.rating.toFixed(1)} (${t.reviews})` }) : '',
       el('a', { class: 'chip', href: '/dashboard?owner=' + sh.owner, text: 'Owner ' + short(sh.owner), title: 'This owner\'s public sales figures' }));
     const list = [...S.agents].sort((a, b) => (b.status === 'live') - (a.status === 'live') || b.runs - a.runs || b.id - a.id);
     $('#sp-list').replaceChildren(...(list.length ? list.map((a) => {
       const card = el('a', { class: 'unit glass', href: '/a/' + a.id },
-        el('div', { class: 'row', style: 'justify-content:space-between' }, el('span', { class: 'rank', text: 'unit ' + a.id }), el('span', { class: 'chip' + (a.status === 'live' ? ' hot' : ''), text: a.status === 'live' ? usd(a.price) + ' a call' : 'Off the line' })),
+        el('div', { class: 'row', style: 'justify-content:space-between' }, el('span', { class: 'rank', text: 'agent ' + a.id }), el('span', { class: 'chip' + (a.status === 'live' ? ' hot' : ''), text: a.status === 'live' ? usd(a.price) + ' a call' : 'Off the line' })),
         el('h3', { text: a.name }), el('p', { text: a.tagline || '' }),
         a.rating?.count || a.free_sample ? el('div', { class: 'row', style: 'gap:6px' }, a.rating?.count ? el('span', { class: 'chip hot', text: stars(a.rating) }) : null, a.free_sample ? el('span', { class: 'chip', text: 'Free sample' }) : null) : null,
         el('div', { class: 'money' }, el('div', {}, el('span', { text: 'Price' }), el('b', { class: 'heat', text: usd(a.price) })), el('div', {}, el('span', { text: 'Runs' }), el('b', { text: String(a.runs) })), el('div', {}, el('span', { text: 'Model' }), el('b', { text: a.model || '' }))));
@@ -1323,3 +1328,12 @@ async function pageShop() {
     b.disabled = false; b.textContent = 'Save and sign';
   });
 }
+
+// An owner's picture that fails to load, or loads as one flat colour, gives way to the house picture for that agent number.
+document.addEventListener('DOMContentLoaded', () => {
+  const swap = (img) => { const m = /\/api\/agents\/(\d+)\/photo/.exec(img.getAttribute('src') || ''); if (!m) return; img.classList.remove('own'); img.src = '/media/bots/bot-' + String((Number(m[1]) % 12) + 1).padStart(2, '0') + '.webp'; };
+  const flat = (img) => { try { const c = document.createElement('canvas'); c.width = c.height = 8; const x = c.getContext('2d'); x.drawImage(img, 0, 0, 8, 8); const d = x.getImageData(0, 0, 8, 8).data; let lo = 255, hi = 0; for (let i = 0; i < d.length; i += 4) { const v = (d[i] + d[i + 1] + d[i + 2]) / 3; if (v < lo) lo = v; if (v > hi) hi = v; } return hi - lo < 6; } catch { return false; } };
+  const check = (e) => { const img = e.target; if (!(img instanceof HTMLImageElement) || !/\/api\/agents\/\d+\/photo/.test(img.getAttribute('src') || '')) return; if (e.type === 'error' || flat(img)) swap(img); };
+  document.addEventListener('load', check, true); document.addEventListener('error', check, true);
+  document.querySelectorAll('img').forEach((img) => { if (img.complete && img.getAttribute('src')) check({ target: img, type: img.naturalWidth ? 'load' : 'error' }); });
+});

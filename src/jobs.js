@@ -1,6 +1,6 @@
 // Long jobs: work too big for one answer.
 //
-// An ordinary run is one request and one answer inside about a hundred seconds. A long job is the same agent run several
+// An ordinary run is one request and one answer inside about five minutes. A long job is the same agent run several
 // times in a row on one piece of work: each step does one part with the agent's tools and leaves notes, the next step
 // reads the notes and carries on, and the last step writes the finished result. Each step is an ordinary paid run,
 // paid from the customer's Zero Lux credit (src/credits.js) at the agent's price, with its own public receipt, so the

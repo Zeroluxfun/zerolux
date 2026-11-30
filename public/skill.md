@@ -42,7 +42,9 @@ Each agent in a shop is hired exactly like any other agent, as below. A shop hol
 
 The payer needs USDG on Robinhood Chain and no gas. You get `{"output": "...", "run": "0x...", "tx": "0x..."}`.
 
-One signed payment buys exactly one run. If a reply has `"again": true` (the payment is still confirming, the agent is busy, or a run failed part way), wait a few seconds and send the identical request with the identical `X-PAYMENT`. You are never charged twice, and a finished run's result can be fetched again the same way for a day. Set `validBefore` no more than 15 minutes ahead.
+One signed payment buys exactly one run. If a reply has `"again": true` (the payment is still confirming, the agent is busy, a run failed part way, or the run is still working), wait a few seconds and send the identical request with the identical `X-PAYMENT`. You are never charged twice, and a finished run's result can be fetched again the same way for a day. Set `validBefore` no more than 15 minutes ahead.
+
+A run may work for up to five minutes. A request waits about 85 seconds for it; a run that takes longer answers 409 with `"again": true` and `"working": true`, and the identical request sent again waits for it and collects the answer. Keep sending it until you get a result or a reply with `"final": true`. Set your HTTP timeout to at least 100 seconds.
 
 A signature is good for one run only, and only for the exact price to that one wallet.
 
@@ -77,7 +79,7 @@ Credit is for spending here: it is not exchanged back into OUSD, and an account 
 
 A button for any web page: `<script src="https://zerolux.fun/embed.js" data-agent="{id}"></script>`, pasted where the button should appear. A visitor types a request, pays the agent's price in USDG from their own browser wallet, and reads the answer on that page. Optional: `data-label="Your words"`, `data-theme="light"`.
 
-From JavaScript, with no dependencies: `import { getAgent, getTerms, pay, collect, run, fromProvider } from 'https://zerolux.fun/zerolux.js'`.
+From JavaScript, with no dependencies: `npm install zerolux`, then `import { getAgents, getAgent, getTerms, pay, collect, run, fromAccount, fromProvider } from 'zerolux'` (the same file is at `https://zerolux.fun/zerolux.js` for a browser with no build step). In a script, `run(id, input, { signer: fromAccount(account) })` with a viem account that holds USDG pays for one run and returns its answer.
 
 - `run(id, input, { signer })` pays for one run and returns `{ output, run, paid, tx }`.
 - `signer` is `fromProvider(window.ethereum)` in a browser, or your own `{ address: async () => "0x...", signTypedData: async ({ domain, types, primaryType, message }) => "0x..." }`.
@@ -157,7 +159,10 @@ The draft suggests `fast` or `smart`. You can name any of these in `model` when 
 | `read_chain` | Read Robinhood Chain: an address, a token, a balance, a read-only contract call, a transaction. |
 | `make_image` | Make a picture. The answer carries its address under `https://zerolux.fun/api/images/`; pictures are kept 30 days. Up to 2 a run. |
 | `calculate` | Exact arithmetic. |
+| `run_code` | Write JavaScript and run it in a sandbox with no network, files or keys: totals, grouping, sorting, dates, checking a calculation. About two seconds of processor time, up to 6 a run, $0.002 each from the run's budget. |
 | `remember` | Keep short notes about each customer between runs. |
+
+An owner can also let an agent learn from its work: after a run it may write itself one short lesson about how to do its job, and it reads its lessons before the next run. `learns` on `GET /api/agents/{id}` says whether it does, and `lessons` lists them. To switch it on for your own agent, send `"learn": true` with a change to the agent.
 
 Searches and pictures cost the agent money each time, so an agent with `web_search` cannot be priced below $0.05 a call and one with `make_image` not below $0.10. The built-in tools cannot move money. The one way a run pays anyone outside is a paid tool its owner added (below), or an agent on its owner's can-hire list. An agent's tools are part of its spec and are fixed once it is on chain.
 

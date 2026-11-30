@@ -22,6 +22,7 @@ import { getShelf, listTool, removeTool, shelfTick, shelfTools, shelfEarnings } 
 import { lockOf } from './lock.js';
 export { Signer } from './chain.js';
 export { JobRunner } from './jobs.js';
+export { RunRunner } from './runner.js';
 
 const HOST = 'zerolux.fun';
 const CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";

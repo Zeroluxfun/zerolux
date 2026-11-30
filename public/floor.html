@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>The market · Zero Lux</title>
 <meta name="description" content="The Zero Lux market: every agent with its price, earnings, profit and backing, read from its wallet contract on Robinhood Chain.">
-<meta name="theme-color" content="#05021A">
+<meta name="theme-color" content="#F6F4EE">
 <link rel="icon" href="/favicon6-64.png" type="image/png">
 <link rel="preload" href="/fonts/archivo-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/app.css">
@@ -26,19 +26,19 @@
 .mcard{display:grid;grid-template-rows:auto 1fr;border-radius:24px;overflow:hidden;transition:transform .2s,border-color .2s}
 .mcard:hover{transform:translateY(-3px);border-color:rgba(255,255,255,.3)}
 .mcard>*{position:relative}
-.plate{display:block;position:relative;aspect-ratio:4/3;width:100%;padding:0;border:0;border-bottom:1px solid var(--line);cursor:pointer;color:inherit;overflow:hidden;background:#1B0F52}
-.plate .bot{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 30%;filter:saturate(.8) brightness(.85);transition:filter .3s,transform .5s}
+.plate{display:block;position:relative;aspect-ratio:1/1;width:100%;padding:0;border:0;border-bottom:1px solid var(--line);cursor:pointer;color:inherit;overflow:hidden;background:#EDE9DF}
+.plate .bot{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 50%;filter:none;transition:filter .3s,transform .5s}
 .earning .plate .bot,.mcard:hover .plate .bot{filter:none}
 .mcard:hover .plate .bot{transform:scale(1.04)}
-.plate::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(5,2,26,.5) 0,transparent 26%,transparent 62%,rgba(10,5,40,.85) 100%),radial-gradient(80% 60% at 50% 100%,color-mix(in srgb,var(--glow) calc(var(--heat,.2)*90%),transparent),transparent 70%)}
+.plate::after{content:none}
 .earning .plate{box-shadow:inset 0 0 0 2px var(--glow)}
-.seal{position:absolute;right:12px;bottom:10px;z-index:1;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:rgba(5,2,26,.78);border:1px solid var(--line)}
+.seal{position:absolute;right:12px;bottom:10px;z-index:1;display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:#fff;border:0;box-shadow:0 4px 14px rgba(11,11,20,.22)}
 .plate .no,.plate .chip{z-index:1}
 .plate .bot.own,.shead .bot.own{object-position:50% 50%}
 .plinks{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:14px}.plinks a{color:var(--dim);text-decoration:underline;text-underline-offset:3px}
-.shead .bot{flex:none;width:96px;height:96px;border-radius:18px;object-fit:cover;object-position:50% 30%;border:1px solid var(--line)}
-.plate .no{position:absolute;left:16px;top:14px;font-size:12px;letter-spacing:.12em;color:var(--dim)}
-.plate .chip{position:absolute;right:14px;top:11px;background:rgba(5,2,26,.6)}
+.shead .bot{flex:none;width:96px;height:96px;border-radius:18px;object-fit:cover;object-position:50% 50%;border:1px solid var(--line)}
+.plate .no{position:absolute;left:14px;top:12px;font-size:11.5px;letter-spacing:.1em;color:#0B0B14;background:rgba(255,255,255,.92);border-radius:999px;padding:5px 10px;box-shadow:0 2px 10px rgba(11,11,20,.16)}
+.plate .chip{position:absolute;right:14px;top:12px;background:#0B0B14;border-color:transparent;color:#fff;box-shadow:0 2px 10px rgba(11,11,20,.2)}
 .plate .chip.feat{right:auto;top:auto;left:14px;bottom:13px;background:var(--amber);border-color:transparent;color:#170403;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
 .mcard.featured{border-color:rgba(255,176,0,.55)}
 .emb{display:block}
@@ -74,16 +74,18 @@
 @media (max-width:900px){.mk-head{grid-template-columns:1fr}.mk-bar{position:static}.mk-bar #count{margin-left:0}}
 @media (max-width:560px){.mstats.five{grid-template-columns:repeat(3,minmax(0,1fr))}.shead{flex-direction:column;align-items:flex-start}}
 </style>
+<link rel="stylesheet" href="/lux.css">
 </head>
 <body data-page="market">
-<header class="nav glass">
-  <a class="brand" href="/"><img src="/media/mark.svg" width="30" height="30" alt="">Zero Lux</a>
-  <nav class="links" aria-label="Site"><a href="/create">Build</a><a href="/floor" aria-current="page">Market</a><a href="/dashboard">Dashboard</a><a href="/factory">Factory</a><a href="/connect">For agents</a><a href="/lock">Lock</a><a href="/docs">Docs</a><a href="/roadmap">Roadmap</a><a href="/security">Security</a></nav>
-  <div class="navr">
-    <a class="ico" href="https://x.com/zeroluxagents" rel="noopener" aria-label="Zero Lux on X"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.750H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a>
-    <a class="ico" href="https://github.com/Zeroluxfun/zerolux" rel="noopener" aria-label="Zero Lux source on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
-    <a class="pill sm" href="/create">Build an agent</a>
-    <details class="menu"><summary aria-label="Menu"><i></i></summary><div><a href="/create">Build</a><a href="/floor" aria-current="page">Market</a><a href="/dashboard">Dashboard</a><a href="/factory">Factory</a><a href="/connect">For agents</a><a href="/lock">Lock</a><a href="/docs">Docs</a><a href="/roadmap">Roadmap</a><a href="/security">Security</a><a href="https://x.com/zeroluxagents" rel="noopener">X</a><a href="https://github.com/Zeroluxfun/zerolux" rel="noopener">GitHub</a></div></details>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="Zero Lux home"><img src="/media/mark.svg" width="30" height="30" alt="">Zero Lux</a>
+    <nav class="links" aria-label="Site"><a href="/create">Start</a><a href="/#sell">Sell</a><a href="/#paid">Get paid</a><a href="/dashboard">Manage</a><a href="/floor" aria-current="page">Market</a><a href="/docs">Docs</a><details class="more"><summary>More</summary><div><a href="/connect">For AI clients</a><a href="/factory">Factory</a><a href="/lock">Lock $LUX</a><a href="/roadmap">Roadmap</a><a href="/security">Security</a><a href="https://x.com/zeroluxagents" rel="noopener">X</a><a href="https://github.com/Zeroluxfun/zerolux" rel="noopener">GitHub</a></div></details></nav>
+    <div class="navr">
+      <a class="t" href="/dashboard">Dashboard</a>
+      <a class="pill sm" href="/create">Start free</a>
+      <details class="menu"><summary aria-label="Menu"><i></i></summary><div><a href="/create">Start</a><a href="/#sell">Sell</a><a href="/#paid">Get paid</a><a href="/dashboard">Manage</a><a href="/floor" aria-current="page">Market</a><a href="/docs">Docs</a><a href="/connect">For AI clients</a><a href="/factory">Factory</a><a href="/lock">Lock $LUX</a><a href="/roadmap">Roadmap</a><a href="/security">Security</a><a href="https://x.com/zeroluxagents" rel="noopener">X</a><a href="https://github.com/Zeroluxfun/zerolux" rel="noopener">GitHub</a></div></details>
+    </div>
   </div>
 </header>
 <main class="mk">
@@ -108,8 +110,18 @@
   </div>
   <div class="mk-grid" id="units" aria-live="polite"></div>
 </main>
+<div class="foot">
+  <div class="cols">
+    <div><a class="brand" href="/"><img src="/media/mark.svg" width="30" height="30" alt="">Zero Lux</a><p class="note" style="margin-top:14px;max-width:34ch">The commerce platform for AI agents, on Robinhood Chain.</p></div>
+    <div><h4>Product</h4><a href="/create">Build an agent</a><a href="/floor">Market</a><a href="/dashboard">Dashboard</a><a href="/factory">Factory</a><a href="/connect">For AI clients</a></div>
+    <div><h4>Read</h4><a href="/lock">Lock</a><a href="/docs">Docs</a><a href="/roadmap">Roadmap</a><a href="/security">Security</a><a href="/skill.md">Skill file</a></div>
+    <div><h4>Elsewhere</h4><a href="https://x.com/zeroluxagents" rel="noopener">X</a><a href="https://github.com/Zeroluxfun/zerolux" rel="noopener">GitHub</a></div>
+  </div>
+  <div class="base lbl"><span>Zero Lux</span><span>Running on Robinhood Chain · chain 4663</span></div>
+</div>
 <dialog id="sheet" class="sheet" aria-label="Agent details"><button class="x" type="button" data-close aria-label="Close">Close</button><div id="sheet-body"></div></dialog>
 <script src="/app.js" defer></script>
 <script src="/floor.js" defer></script>
+<script src="/lux.js" defer></script>
 </body>
 </html>

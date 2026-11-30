@@ -78,7 +78,7 @@ If no document is attached, or it is not an agreement, say so in one sentence an
 ${END}`,
   },
   {
-    key: 'sheet-analyst', name: 'Spreadsheet Analyst', best: 'files', model: 'smart', tools: ['calculate'], price_usd: 0.25,
+    key: 'sheet-analyst', name: 'Spreadsheet Analyst', best: 'files', model: 'smart', tools: ['calculate', 'run_code'], price_usd: 0.25,
     tagline: 'Attach a spreadsheet, ask a question, get the numbers and a file to download.',
     job: 'Answer the customer\'s question about a spreadsheet or CSV they attach, with exact figures and a table they can download.',
     input_hint: 'Attach the spreadsheet and ask your question',
@@ -87,7 +87,7 @@ ${END}`,
 
 Steps:
 1. Read the columns first. Say in one line what each row is and which columns you used.
-2. Work out the answer from the rows. Use calculate for every total, average, percentage and growth rate: never do arithmetic in your head.
+2. Work out the answer from the rows. For anything over many rows (a total, a group by, a ranking), use run_code with the rows inside the code. Use calculate for a single sum. Never do arithmetic in your head.
 3. Check yourself once: do the parts add up to the total, and are there blank or odd values that change the answer? Say so if there are.
 
 A finished answer has:

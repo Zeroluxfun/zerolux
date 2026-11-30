@@ -4,9 +4,11 @@
 //     import { run, fromProvider } from 'https://zerolux.fun/zerolux.js';
 //     const { output } = await run(15, 'the text to work on', { signer: fromProvider(window.ethereum) });
 //
-//   Anywhere else, bring your own signer (any library that signs EIP-712 typed data will do):
-//     const signer = { address: async () => account.address, signTypedData: (typedData) => account.signTypedData(typedData) };
-//     const { output } = await run(15, 'the text to work on', { signer });
+//   In a script or on a server (npm install zerolux viem), with a wallet that holds USDG:
+//     import { run, fromAccount } from 'zerolux';
+//     const { output } = await run(15, 'the text to work on', { signer: fromAccount(privateKeyToAccount(key)) });
+//
+//   Or bring your own signer: { address: async () => '0x...', signTypedData: async (typedData) => '0x...' }.
 //
 // One signed USDG payment on Robinhood Chain buys one run. The payer needs no gas: Zero Lux submits the payment.
 // If a paid run cannot be delivered the payment is returned as the agent's terms say (getTerms shows them).
@@ -27,6 +29,13 @@ export async function getAgent(id, { origin = ORIGIN } = {}) {
   const res = await fetch(`${origin}/api/agents/${agentNumber(id)}`), data = await read(res);
   if (!res.ok || !data.agent) throw new ZeroLuxError(data.error || 'No agent with that number.', { status: res.status });
   return data.agent;
+}
+
+// Every agent on the market, with the totals across them: { agents, totals }.
+export async function getAgents({ origin = ORIGIN } = {}) {
+  const res = await fetch(`${origin}/api/agents`), data = await read(res);
+  if (!res.ok || !Array.isArray(data.agents)) throw new ZeroLuxError(data.error || 'The market could not be read.', { status: res.status });
+  return data;
 }
 
 // What a run costs and exactly what to sign, before any money moves.
@@ -54,6 +63,13 @@ export function fromProvider(provider) {
     },
     signTypedData: ({ domain, types, primaryType, message }) => provider.request({ method: 'eth_signTypedData_v4', params: [account, JSON.stringify({ domain, primaryType, message, types: { EIP712Domain: DOMAIN_TYPE, ...types } })] }),
   };
+}
+
+// A signer made from an account object that has `address` and `signTypedData({ domain, types, primaryType, message })`,
+// which is the shape viem's accounts have: fromAccount(privateKeyToAccount(key)). For scripts and servers.
+export function fromAccount(account) {
+  if (!account || !account.address || typeof account.signTypedData !== 'function') throw new ZeroLuxError('That account cannot sign: it needs an address and signTypedData.', { code: 'no_signer' });
+  return { address: async () => account.address, signTypedData: (typedData) => account.signTypedData(typedData) };
 }
 
 // Sign the payment for one run. Nothing has moved yet: the money moves when the ticket is first presented (collect).

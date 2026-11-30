@@ -1,0 +1,56 @@
+/* The shared finish for every page: drifting colour behind the page, liquid glass surfaces, and motion. Loaded after each page's own styles. */
+.lux-sky{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;contain:strict}
+.lux-sky i{position:absolute;border-radius:50%;filter:blur(90px);opacity:.5;will-change:transform}
+.lux-sky i:nth-child(1){width:46vw;height:46vw;left:-10vw;top:-14vw;background:#FFB000;animation:lux-d1 38s ease-in-out infinite alternate}
+.lux-sky i:nth-child(2){width:44vw;height:44vw;right:-12vw;top:6vh;background:#FF4B1F;opacity:.42;animation:lux-d2 44s ease-in-out infinite alternate}
+.lux-sky i:nth-child(3){width:40vw;height:40vw;left:22vw;top:52vh;background:#C2185B;opacity:.3;animation:lux-d3 52s ease-in-out infinite alternate}
+.lux-sky i:nth-child(4){width:34vw;height:34vw;right:8vw;bottom:-16vw;background:#6C5CE7;opacity:.3;animation:lux-d1 47s ease-in-out infinite alternate-reverse}
+.lux-sky i:nth-child(5){width:26vw;height:26vw;left:-6vw;bottom:4vh;background:#19B8A6;opacity:.24;animation:lux-d2 41s ease-in-out infinite alternate-reverse}
+.lux-sky::after{content:"";position:absolute;inset:0;background:rgba(246,244,238,.5)}
+@keyframes lux-d1{to{transform:translate(14vw,10vh) scale(1.15)}}
+@keyframes lux-d2{to{transform:translate(-12vw,14vh) scale(.9)}}
+@keyframes lux-d3{to{transform:translate(10vw,-12vh) scale(1.2)}}
+.lux-bar{position:fixed;left:0;top:0;height:3px;width:100%;z-index:60;transform-origin:0 50%;transform:scaleX(0);background:linear-gradient(100deg,#FFB000,#FF4B1F 55%,#C2185B);pointer-events:none}
+
+/* liquid glass: a clear pane with a bright top edge, a soft inner glow and a highlight that follows the pointer */
+.nav{background:transparent!important;border:0!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;padding-top:10px;pointer-events:none}
+.nav .wrap{pointer-events:auto;height:62px!important;width:min(1500px,calc(100% - 24px))!important;margin:0 auto;padding:0 12px 0 22px!important;border-radius:999px;
+  background:linear-gradient(180deg,rgba(255,255,255,.72),rgba(255,255,255,.46));-webkit-backdrop-filter:blur(26px) saturate(190%);backdrop-filter:blur(26px) saturate(190%);
+  border:1px solid rgba(255,255,255,.75);box-shadow:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -8px 16px -10px rgba(255,255,255,.7),0 18px 44px -22px rgba(20,10,60,.38),0 2px 6px rgba(20,10,60,.06);transition:box-shadow .3s,background .3s}
+.glass,.shop,.float.a,.job,.mcard,.lux-glass,.four a:not(.d1):not(.d2),.box,.panel,.luxgrid>div,.ca,.can{
+  background:radial-gradient(520px circle at var(--mx,-999px) var(--my,-999px),rgba(255,255,255,.85),transparent 62%),linear-gradient(180deg,rgba(255,255,255,.78),rgba(255,255,255,.52))!important;
+  -webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);
+  border:1px solid rgba(255,255,255,.8)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -10px 20px -14px rgba(255,255,255,.75),0 34px 80px -40px rgba(20,10,60,.42),0 2px 8px rgba(20,10,60,.05)!important}
+.float.b{background:linear-gradient(180deg,rgba(11,11,20,.78),rgba(11,11,20,.62))!important;-webkit-backdrop-filter:blur(22px) saturate(170%);backdrop-filter:blur(22px) saturate(170%);border:1px solid rgba(255,255,255,.2);box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 30px 70px -30px rgba(11,11,20,.7)!important}
+
+/* buttons: a gloss edge, a lift, and a sweep of light on the main action */
+.pill{position:relative;overflow:hidden;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 10px 24px -14px rgba(11,11,20,.7);transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s}
+.pill:hover{transform:translateY(-2px)}
+.pill:active{transform:translateY(0) scale(.98)}
+.pill.hot::after,.job .pill::after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:45%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);transform:skewX(-20deg);animation:lux-sweep 4.2s ease-in-out infinite}
+@keyframes lux-sweep{0%,55%{left:-60%}100%{left:130%}}
+
+/* motion: things rise into place as they come into view */
+.rv{opacity:0;transform:translateY(26px) scale(.985);filter:blur(6px);transition:opacity .8s cubic-bezier(.2,.7,.2,1),transform .9s cubic-bezier(.2,.7,.2,1),filter .8s;transition-delay:var(--rd,0s)}
+.rv.in{opacity:1;transform:none;filter:none}
+h1{animation:lux-rise 1s cubic-bezier(.2,.7,.2,1) both}
+@keyframes lux-rise{from{opacity:0;transform:translateY(28px);filter:blur(10px)}}
+.mcard{transform-style:preserve-3d;transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s!important;will-change:transform}
+.mcard:hover{box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 50px 90px -40px rgba(20,10,60,.55),0 2px 8px rgba(20,10,60,.05)!important}
+@media (prefers-reduced-motion:reduce){.lux-sky i,.pill::after,h1{animation:none!important}.rv{opacity:1;transform:none;filter:none;transition:none}.mcard{transition:none!important}}
+
+/* home page pieces */
+.can{gap:0!important;border-radius:26px}
+.can div{background:transparent!important;border-right:1px solid rgba(11,11,20,.08);border-bottom:1px solid rgba(11,11,20,.08);transition:background .3s}
+.can div:hover{background:rgba(255,255,255,.55)!important}
+.four a{transition:transform .4s cubic-bezier(.2,.8,.2,1),box-shadow .4s!important}
+.four a:hover{transform:translateY(-8px)!important}
+.four a.d1,.four a.d2,.dark{position:relative;overflow:hidden;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 40px 90px -44px rgba(20,10,60,.7)}
+.four a.d1::before,.four a.d2::before,.dark::before{content:"";position:absolute;inset:-40%;background:conic-gradient(from 0deg,transparent 0 62%,rgba(255,176,0,.5),rgba(255,75,31,.55),rgba(194,24,91,.5),transparent 92%);filter:blur(60px);animation:lux-spin 16s linear infinite;pointer-events:none;opacity:.75}
+.four a.d1>*,.four a.d2>*,.dark>*{position:relative}
+@keyframes lux-spin{to{transform:rotate(360deg)}}
+.tick{position:relative;box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}
+.readings{border-color:rgba(11,11,20,.1)!important}
+.float{will-change:transform}
+@media (prefers-reduced-motion:reduce){.four a.d1::before,.four a.d2::before,.dark::before{animation:none}}

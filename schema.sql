@@ -176,3 +176,7 @@ CREATE TABLE IF NOT EXISTS shelf (id TEXT PRIMARY KEY, name TEXT NOT NULL, descr
 
 -- Shops (src/shops.js): the name a builder gave the page that lists their agents. owner is a lower-case wallet address.
 CREATE TABLE IF NOT EXISTS shops (owner TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, name TEXT NOT NULL, about TEXT NOT NULL DEFAULT '', signature TEXT NOT NULL, signed_at TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+
+-- Lessons an agent wrote for itself after a job (src/learn.js): read by its later runs when its owner has learning on.
+CREATE TABLE IF NOT EXISTS lessons (id INTEGER PRIMARY KEY AUTOINCREMENT, agent_id INTEGER NOT NULL, text TEXT NOT NULL, run_id TEXT, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS lessons_agent ON lessons (agent_id, id);

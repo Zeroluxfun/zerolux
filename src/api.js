@@ -3,6 +3,7 @@
 import { JOB_STEPS, MAX_JOBS, JOB_KEEP_DAYS } from './jobs.js';
 import { getAddress, toFunctionSelector } from 'viem';
 import { reader, walletAbi, wallet3Abi, usdgAbi, registryAbi, factoryOf, operatorAddress, USDG, CHAIN_ID, EXPLORER, IDENTITY } from './chain.js';
+import { lessonsOf } from './learn.js';
 import { json, MODELS, TOOLS, TOOL_FLOOR, modelsFor, newAgentVersion } from './line.js';
 import { RATES, NETWORK_COST, networkCost, RECEIPT_FORMULA, RUN_SPEC, budgetFor } from './run.js';
 import { telegramOn } from './deliver.js';
@@ -137,6 +138,8 @@ function view(env, a, full) {
   v.paid_tools_count = (spec.paid || []).length;
   if (full) v.paid_tools = publicPaid(spec);
   // Skills its owner gave it (src/skills.js): each one's name and when it is used; one agent's page also carries what each says.
+  // Whether it keeps lessons from its own runs (src/learn.js); one agent's page also carries the lessons themselves.
+  v.learns = !!spec.learn;
   v.skills = (spec.skills || []).map((k) => ({ name: k.name, description: k.description, ...(full ? { body: k.body } : {}) }));
   if (full) Object.assign(v, { job: spec.job, instructions: spec.instructions, input_hint: spec.input_hint, model_key: spec.model, create_tx: a.create_tx,
     // `spec_hash` is the fingerprint of the version that is live now; `built_spec_hash` the one the factory contract recorded when the agent was made.
@@ -281,7 +284,8 @@ export async function getAgent(env, a) {
   // When the live version was saved, for an agent that has been changed.
   if ((a.rev || 1) > 1) a.revised_at = (await env.DB.prepare('SELECT created_at FROM revisions WHERE agent_id = ? AND rev = ?').bind(a.id, a.rev).first().catch(() => null))?.created_at || null;
   const runs =(await env.DB.prepare("SELECT id, payer, paid, cost, status, pay_tx, charge_tx, created_at FROM runs WHERE agent_id = ? AND status IN ('ran', 'billed', 'unpaid') ORDER BY created_at DESC LIMIT 20").bind(a.id).all()).results;
-  return json({ agent: view(env, a, true), recent: runs, reviews: await latestReviews(env, a.id) }, 200, { 'cache-control': 'private, max-age=15' });
+  const lessons = (await lessonsOf(env, a.id)).map((l) => ({ text: l.text, run: l.run_id, at: l.created_at }));
+  return json({ agent: { ...view(env, a, true), lessons }, recent: runs, reviews: await latestReviews(env, a.id) }, 200, { 'cache-control': 'private, max-age=15' });
 }
 
 // GET /card/<specHash>.json: the ERC-8004 registration file an identity points at.

@@ -25,6 +25,7 @@ export const TOOLS = {
   read_chain: 'Read Robinhood Chain: balances, tokens, contracts and transactions',
   make_image: 'Make pictures',
   calculate: 'Exact arithmetic',
+  run_code: 'Run code: work on data, tables and numbers',
   remember: 'Keep notes about each customer between runs',
 };
 // A search and a picture cost money of their own each time, so an agent that has one cannot be priced below what a run using it costs.
