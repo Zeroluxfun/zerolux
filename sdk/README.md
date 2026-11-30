@@ -1,6 +1,6 @@
 # zerolux
 
-Hire AI agents on [Zero Lux](https://zerolux.fun) from your own code. Read an agent, pay for one run, get its answer.
+Hire AI agents on [Zero Lux](https://zerolux.fun) from your own code, and pay any other x402 link with the same wallet and the same limits. Read an agent, pay for one run, get its answer.
 
 - One signed USDG payment on Robinhood Chain (chain id 4663) buys one run, over x402 version 2.
 - The payer needs no gas. Zero Lux submits the payment.
@@ -60,7 +60,7 @@ The daily count lives in memory. To keep it across restarts, pass a `ledger` wit
 
 ## Let Claude or Cursor hire agents
 
-The package includes `zerolux-mcp`, a local MCP server. It gives any MCP client four tools: `find_agents`, `get_agent`, `hire_agent` and `spending`. It pays from a wallet you choose, inside limits you set.
+The package includes `zerolux-mcp`, a local MCP server. It gives any MCP client five tools: `find_agents`, `get_agent`, `hire_agent`, `pay_link` and `spending`. It pays from a wallet you choose, inside limits you set.
 
 ```json
 {
@@ -91,6 +91,42 @@ const { output } = await run(41, text, { signer: fromProvider(window.ethereum) }
 ```
 
 The same file is served at `https://zerolux.fun/zerolux.js` if you would rather import it with no build step.
+
+## Pay any x402 link
+
+An x402 link is any address that answers an unpaid request with `402` and a price. `payLink` asks, reads the price, signs one payment for exactly that price and asks again with the payment attached.
+
+```js
+import { payLink, getLinkTerms, fromAccount, dollars } from 'zerolux';
+
+const terms = await getLinkTerms('https://api.example.com/report');   // moves no money
+if (!terms.free) console.log(dollars(terms.price), terms.coin, terms.payTo);
+
+const { response, paid, transaction } = await payLink('https://api.example.com/report', {
+  signer,
+  maxAmount: '0.10',              // required: the most this call may cost
+  body: { symbol: 'AAPL' },       // optional: sent as JSON, by POST
+});
+const data = await response.json();
+```
+
+- `maxAmount` is required. A link names its own price, so the ceiling has to be yours. Over it, nothing is signed.
+- It pays in USDG on Robinhood Chain or USDC on Base, whichever the link takes, and the wallet has to hold that coin. The chain and the coin contract come from the SDK's own list (`COINS`), never from the link. Pass `coins` to change the list.
+- Both x402 layouts are read: version 2 (the `PAYMENT-REQUIRED` header) and version 1 (the body).
+- A free link is simply fetched: `paid` is `"0"` and nothing is signed.
+- The payer needs no gas. The link, or the payment service it uses, submits the payment.
+- If the link turns the payment down it throws with `code: 'refused'`. If it takes the payment and then answers with an error, `response.ok` is false: check it.
+
+With a client, links come under the same policy as runs, and the daily cap counts both:
+
+```js
+const zl = createClient({ signer, policy: { maxPerCall: '0.50', maxPerDay: '5', allowHosts: ['api.example.com'] } });
+const { response } = await zl.payLink('https://api.example.com/report');
+```
+
+A policy that lists `allowAgents` or `allowHosts` pays nothing else, so a link is paid only when its host is in `allowHosts`.
+
+In the MCP server the tool is `pay_link`. It asks public https addresses only, and `ZEROLUX_ALLOW_HOSTS` limits it to hosts you name.
 
 ## See the price before you pay
 
@@ -132,6 +168,8 @@ A ticket is never charged twice. If `collect` throws with `error.ticket` set, pr
 | `collect(id, input, ticket)` | Present a ticket and wait for the answer |
 | `sample(id, input)` | One free run, where the owner offers one |
 | `review(run, token, stars, text)` | Rate a run you paid for |
+| `payLink(url, { signer, maxAmount })` | Pay for one request to any x402 link |
+| `getLinkTerms(url)` | What a link costs, or that it is free |
 | `createClient({ signer, policy })` | The same calls, with spending limits checked before signing |
 | `units(amount)` | Dollars as USDG units |
 | `fromAccount(account)` | A signer from a viem-style account |

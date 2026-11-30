@@ -9,6 +9,7 @@
 //     const { output } = await run(15, 'the text to work on', { signer: fromAccount(privateKeyToAccount(key)) });
 //
 //   To cap what a script may spend, use createClient({ signer, policy: { maxPerCall: '0.50', maxPerDay: '5' } }).
+//   To pay any other x402 link: payLink('https://api.example.com/report', { signer, maxAmount: '0.10' }).
 //   Or bring your own signer: { address: async () => '0x...', signTypedData: async (typedData) => '0x...' }.
 //
 // One signed USDG payment on Robinhood Chain buys one run. The payer needs no gas: Zero Lux submits the payment.
@@ -59,7 +60,7 @@ export function fromProvider(provider) {
       [account] = await provider.request({ method: 'eth_requestAccounts' });
       if (Number(await provider.request({ method: 'eth_chainId' })) !== Number(chainId)) {
         try { await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x' + Number(chainId).toString(16) }] }); }
-        catch { throw new ZeroLuxError(`Switch your wallet to Robinhood Chain (chain id ${Number(chainId)}) and try again.`, { code: 'wrong_chain' }); }
+        catch { throw new ZeroLuxError(`Switch your wallet to ${Number(chainId) === 4663 ? 'Robinhood Chain' : 'the chain this payment is on'} (chain id ${Number(chainId)}) and try again.`, { code: 'wrong_chain' }); }
       }
       return account;
     },
@@ -116,6 +117,107 @@ export async function run(id, input, { signer, origin = ORIGIN, onStatus, onTick
   return collect(id, input, ticket, { origin, onStatus, maxWaitMs });
 }
 
+// ---- paying any x402 link ----
+//
+// An x402 link is any address that answers an unpaid request with 402 and a price. payLink asks, reads the price,
+// signs one payment for exactly that price and asks again with the payment attached:
+//   const { response, paid, transaction } = await payLink('https://api.example.com/report', { signer, maxAmount: '0.10' });
+//   const data = await response.json();
+// A link that is free is simply fetched: nothing is signed and `paid` is "0".
+
+// The dollar coins this SDK will sign for, each with six decimals. The chain and the coin contract always come from
+// this list and never from the link, so a link cannot point your signature at a coin you did not choose.
+export const COINS = [
+  { symbol: 'USDG', network: 'eip155:4663', asset: '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168', name: 'Global Dollar', version: '1' },
+  { symbol: 'USDC', network: 'eip155:8453', asset: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', name: 'USD Coin', version: '2' },
+];
+const NAMED = { robinhood: 'eip155:4663', 'robinhood-chain': 'eip155:4663', base: 'eip155:8453' }; // what x402 version 1 calls them
+const TRANSFER = [{ name: 'from', type: 'address' }, { name: 'to', type: 'address' }, { name: 'value', type: 'uint256' }, { name: 'validAfter', type: 'uint256' }, { name: 'validBefore', type: 'uint256' }, { name: 'nonce', type: 'bytes32' }];
+const b64 = (o) => { let bin = ''; for (const b of new TextEncoder().encode(JSON.stringify(o))) bin += String.fromCharCode(b); return btoa(bin); };
+const unb64 = (s) => new TextDecoder().decode(Uint8Array.from(atob(String(s).trim()), (c) => c.charCodeAt(0)));
+const plain = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+
+// The request a link is asked with. `body` is a string, or an object that is sent as JSON.
+function linkRequest(url, { method, body, headers } = {}) {
+  let u; try { u = new URL(String(url)); } catch { throw new ZeroLuxError('That is not a link.', { code: 'bad_link' }); }
+  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname))) throw new ZeroLuxError('Only https links can be paid.', { code: 'bad_link' });
+  const json = body != null && typeof body !== 'string';
+  return { url: u, init: { method: String(method || (body != null ? 'POST' : 'GET')).toUpperCase(), headers: { ...(json ? { 'content-type': 'application/json' } : {}), ...(headers || {}) }, ...(body != null ? { body: json ? JSON.stringify(body) : body } : {}) } };
+}
+
+// The one offer in a 402 answer that can be paid: an exact price in a coin on the list. The cheapest, if several fit.
+// x402 version 2 sends its terms in the PAYMENT-REQUIRED header, version 1 in the body.
+function linkOffer(header, body, coins) {
+  let doc = null;
+  if (header) { try { doc = JSON.parse(unb64(header)); } catch { /* try the body */ } }
+  if (!doc || typeof doc !== 'object') { try { doc = JSON.parse(body); } catch { /* not x402 */ } }
+  if (!doc || typeof doc !== 'object' || !Array.isArray(doc.accepts)) throw new ZeroLuxError('This link asks for payment in a way that could not be read. x402 is the layout it has to use.', { code: 'not_x402', status: 402 });
+  const v = Number(doc.x402Version) === 2 ? 2 : 1; let best = null, unreadable = false;
+  for (const a of doc.accepts.slice(0, 20)) {
+    if (!a || typeof a !== 'object' || a.scheme !== 'exact') continue;
+    const net = String(a.network || '').toLowerCase(), network = NAMED[net] || net;
+    const coin = coins.find((c) => c.network === network && String(c.asset).toLowerCase() === String(a.asset).toLowerCase());
+    if (!coin) continue;
+    const amount = String((v === 2 ? a.amount : a.maxAmountRequired ?? a.amount) ?? '');
+    if (!/^[1-9]\d{0,11}$/.test(amount) || !/^0x[0-9a-fA-F]{40}$/.test(String(a.payTo))) { unreadable = true; continue; }
+    const value = BigInt(amount);
+    if (best && value >= best.value) continue;
+    // The coin's name and version only decide whether the coin accepts the signature, so the link's own are used when it gives them.
+    best = { v, value, req: a, coin, network, chainId: Number(network.split(':')[1]), payTo: String(a.payTo), resource: doc.resource && typeof doc.resource === 'object' ? doc.resource : null,
+      domain: { name: String(a.extra?.name ?? coin.name), version: String(a.extra?.version ?? coin.version), chainId: Number(network.split(':')[1]), verifyingContract: coin.asset },
+      timeout: Math.max(60, Math.min(600, Math.floor(Number(a.maxTimeoutSeconds)) || 60)) };
+  }
+  if (!best) throw new ZeroLuxError(unreadable ? 'This link\'s price or payee could not be read, so nothing was signed.' : `This link does not take a coin this wallet pays with (${coins.map((c) => c.symbol || c.asset).join(', ')}), so nothing was signed.`, { code: unreadable ? 'not_x402' : 'no_coin', status: 402 });
+  return best;
+}
+
+// Ask a link and stop at its price. Returns { response } for a link that is free, or { offer, at } for one that charges.
+async function askLink(url, o, coins) {
+  const rq = linkRequest(url, o), response = await fetch(rq.url, rq.init);
+  if (response.status !== 402) return { rq, response };
+  const at = response.url ? new URL(response.url) : rq.url;
+  if (at.origin !== rq.url.origin) throw new ZeroLuxError(`This link sent the request on to another site (${at.hostname}), so nothing was signed.`, { code: 'bad_link' });
+  return { rq, at, offer: linkOffer(response.headers.get('payment-required'), await response.text().catch(() => ''), coins) };
+}
+
+// What a link costs, before any money moves: { free: true } or { free: false, price, coin, network, asset, payTo }.
+// `price` is in units of the coin (six decimals), so dollars(price) reads it.
+export async function getLinkTerms(url, { method, body, headers, coins = COINS } = {}) {
+  const { offer } = await askLink(url, { method, body, headers }, coins);
+  return offer ? { free: false, price: String(offer.value), coin: offer.coin.symbol || null, network: offer.network, asset: offer.coin.asset, payTo: offer.payTo } : { free: true };
+}
+
+// Pay for one request to an x402 link and return its answer. `maxAmount` is the most it may cost, in dollars, and is
+// required: a link names its own price, so the ceiling has to be yours. The payment is a signed transfer of exactly the
+// asked price to the link's payee; the link (or its payment service) submits it, so the payer needs no gas.
+// Returns { response, paid, transaction, payer, payTo, coin, network }. `response` is the link's answer, unread.
+// `transaction` is the hash the link reports, or null when it reports none. If the link answers the paid request with
+// an error other than 402, `response.ok` is false and the payment may still have been taken.
+export async function payLink(url, { signer, maxAmount, method, body, headers, coins = COINS, limits } = {}) {
+  const cap = maxAmount != null ? units(maxAmount) : null;
+  if (cap === null && !(limits && limits.capped)) throw new ZeroLuxError('Say the most this link may cost: payLink(url, { signer, maxAmount: "0.10" }). Nothing was sent.', { code: 'no_limit' });
+  const { rq, at, offer, response: free } = await askLink(url, { method, body, headers }, coins);
+  if (!offer) return { response: free, paid: '0', transaction: null };
+  if (cap !== null && offer.value > cap) throw new ZeroLuxError(`This link costs ${dollars(offer.value)}, over the ${dollars(cap)} you allowed. Nothing was signed.`, { code: 'policy', reason: 'per_call' });
+  if (limits) await limits.checkLink(at.hostname, offer.value); // refuses before anything is signed
+  if (!signer) throw new ZeroLuxError('A signer is needed to pay: fromProvider(window.ethereum), fromAccount(account), or your own.', { code: 'no_signer' });
+  const from = await signer.address(offer.chainId), now = Math.floor(Date.now() / 1000);
+  const nonce = '0x' + [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const authorization = { from, to: offer.payTo, value: String(offer.value), validAfter: String(now - 60), validBefore: String(now + offer.timeout), nonce };
+  const signature = await signer.signTypedData({ domain: offer.domain, types: { TransferWithAuthorization: TRANSFER }, primaryType: 'TransferWithAuthorization', message: authorization });
+  const payload = { signature, authorization };
+  const carry = offer.v === 2 ? { 'payment-signature': b64({ x402Version: 2, ...(offer.resource ? { resource: offer.resource } : {}), accepted: offer.req, payload }) } : { 'x-payment': b64({ x402Version: 1, scheme: 'exact', network: offer.req.network, payload }) };
+  if (limits) await limits.signed(null, offer.value);
+  const response = await fetch(at, { ...rq.init, redirect: 'error', headers: { ...rq.init.headers, ...carry } });
+  if (response.status === 402) {
+    let said = ''; try { said = plain(JSON.parse(await response.text()).error, 200); } catch { /* it gave no reason */ }
+    throw new ZeroLuxError('The link did not accept the payment, and reports that none was taken.' + (said ? ' It said: ' + said : ''), { status: 402, code: 'refused' });
+  }
+  let transaction = null;
+  try { const t = JSON.parse(unb64(response.headers.get('payment-response') || response.headers.get('x-payment-response') || '')).transaction; if (/^0x[0-9a-fA-F]{64}$/.test(String(t))) transaction = String(t).toLowerCase(); } catch { /* no receipt */ }
+  return { response, paid: String(offer.value), transaction, payer: from, payTo: offer.payTo, coin: offer.coin.symbol || null, network: offer.network };
+}
+
 // Dollars as USDG units: "0.05" is 50000n. Accepts a string or a number.
 export function units(amount) {
   const m = /^(\d+)(?:\.(\d{1,6}))?$/.exec(String(amount).trim());
@@ -127,24 +229,35 @@ export function units(amount) {
 // what your agent wants but not what it pays:
 //   const zl = createClient({ signer, policy: { maxPerCall: '0.50', maxPerDay: '5', allowAgents: [41, 21], expiresAt: '2027-01-01' } });
 //   const { output } = await zl.run(41, 'the text to work on');
+//   const { response } = await zl.payLink('https://api.example.com/report'); // any x402 link, inside the same limits
 // Amounts are dollars of USDG. The daily cap is per UTC day and counts every payment this client has signed, including
 // ones still in flight. By default the count lives in memory; pass `ledger` ({ get(day), add(day, units) }, either may
 // be async) to keep it somewhere that survives a restart. `onPayment` is called after each paid run; `onBudgetAlert`
-// once a day when `alertAt` (a share from 0 to 1) of the daily cap has been spent.
+// once a day when `alertAt` (a share from 0 to 1) of the daily cap has been spent. A policy that lists `allowAgents` or
+// `allowHosts` pays nothing else: a link is paid only when its host is in `allowHosts`.
 export function createClient({ signer, policy = {}, origin = ORIGIN, onPayment, onBudgetAlert, alertAt, ledger } = {}) {
   const perCall = policy.maxPerCall != null ? units(policy.maxPerCall) : null, perDay = policy.maxPerDay != null ? units(policy.maxPerDay) : null;
-  const allow = policy.allowAgents ? new Set(policy.allowAgents.map(agentNumber)) : null, expires = policy.expiresAt ? new Date(policy.expiresAt).getTime() : null;
+  const allow = policy.allowAgents ? new Set(policy.allowAgents.map(agentNumber)) : null, hosts = policy.allowHosts ? new Set(policy.allowHosts.map((h) => String(h).trim().toLowerCase())) : null, expires = policy.expiresAt ? new Date(policy.expiresAt).getTime() : null;
   if (expires !== null && Number.isNaN(expires)) throw new ZeroLuxError('The policy expiry is not a date.', { code: 'policy' });
   const memory = new Map(), book = ledger || { get: (day) => memory.get(day) || 0n, add: (day, n) => { memory.set(day, (memory.get(day) || 0n) + n); } };
   const today = () => new Date().toISOString().slice(0, 10), spentToday = async () => BigInt((await book.get(today())) || 0);
   const refuse = (message, reason) => { throw new ZeroLuxError(message, { code: 'policy', reason }); };
   let alerted = '';
+  const money = async (what, amount) => {
+    if (perCall !== null && amount > perCall) refuse(`This ${what} costs ${dollars(amount)}, over the ${dollars(perCall)} limit for one call. Nothing was signed.`, 'per_call');
+    if (perDay !== null && (await spentToday()) + amount > perDay) refuse(`This ${what} costs ${dollars(amount)} and would pass today's ${dollars(perDay)} limit. Nothing was signed.`, 'per_day');
+  };
   const limits = {
+    capped: perCall !== null,
     async check(id, amount) {
       if (expires !== null && Date.now() > expires) refuse('This spending policy has expired, so nothing was signed.', 'expired');
       if (allow && !allow.has(id)) refuse(`Agent ${id} is not on this policy's list, so nothing was signed.`, 'not_allowed');
-      if (perCall !== null && amount > perCall) refuse(`This run costs ${dollars(amount)}, over the ${dollars(perCall)} limit for one call. Nothing was signed.`, 'per_call');
-      if (perDay !== null && (await spentToday()) + amount > perDay) refuse(`This run costs ${dollars(amount)} and would pass today's ${dollars(perDay)} limit. Nothing was signed.`, 'per_day');
+      await money('run', amount);
+    },
+    async checkLink(host, amount) {
+      if (expires !== null && Date.now() > expires) refuse('This spending policy has expired, so nothing was signed.', 'expired');
+      if ((allow || hosts) && !(hosts && hosts.has(String(host).toLowerCase()))) refuse(`${host} is not on this policy's list of hosts, so nothing was signed.`, 'not_allowed');
+      await money('link', amount);
     },
     async signed(id, amount) {
       await book.add(today(), amount);
@@ -153,7 +266,7 @@ export function createClient({ signer, policy = {}, origin = ORIGIN, onPayment, 
   };
   const opts = (o = {}) => ({ origin, ...o, signer, limits });
   return {
-    policy: { maxPerCall: perCall, maxPerDay: perDay, allowAgents: allow ? [...allow] : null, expiresAt: expires === null ? null : new Date(expires).toISOString() },
+    policy: { maxPerCall: perCall, maxPerDay: perDay, allowAgents: allow ? [...allow] : null, allowHosts: hosts ? [...hosts] : null, expiresAt: expires === null ? null : new Date(expires).toISOString() },
     spentToday,
     getAgents: () => getAgents({ origin }), getAgent: (id) => getAgent(id, { origin }), getTerms: (id, input) => getTerms(id, input, { origin }),
     pay: (id, input) => pay(id, input, opts()),
@@ -161,6 +274,12 @@ export function createClient({ signer, policy = {}, origin = ORIGIN, onPayment, 
     async run(id, input, o) {
       const result = await run(id, input, opts(o));
       if (onPayment) { try { onPayment({ agent: agentNumber(id), amount: BigInt(result.paid || 0), transaction: result.tx || null, run: result.run || null, spentToday: await spentToday() }); } catch { /* the caller's own code */ } }
+      return result;
+    },
+    getLinkTerms: (url, o) => getLinkTerms(url, o),
+    async payLink(url, o = {}) {
+      const result = await payLink(url, { ...o, signer, limits });
+      if (onPayment && result.paid !== '0') { try { onPayment({ agent: null, url: String(url), amount: BigInt(result.paid), transaction: result.transaction, run: null, spentToday: await spentToday() }); } catch { /* the caller's own code */ } }
       return result;
     },
   };

@@ -97,8 +97,108 @@ test('the MCP server lists its tools and says plainly that it cannot pay without
   try {
     send({ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {} } }); assert.equal((await reply(1)).result.serverInfo.name, 'zerolux');
     send({ method: 'notifications/initialized' });
-    send({ id: 2, method: 'tools/list' }); assert.deepEqual((await reply(2)).result.tools.map((t) => t.name), ['find_agents', 'get_agent', 'hire_agent', 'spending']);
+    send({ id: 2, method: 'tools/list' }); assert.deepEqual((await reply(2)).result.tools.map((t) => t.name), ['find_agents', 'get_agent', 'hire_agent', 'pay_link', 'spending']);
     send({ id: 3, method: 'tools/call', params: { name: 'spending', arguments: {} } }); assert.match((await reply(3)).result.content[0].text, /cannot pay/);
+    send({ id: 5, method: 'tools/call', params: { name: 'pay_link', arguments: { url: 'https://tools.example/x' } } }); const l = (await reply(5)).result; assert.equal(l.isError, true); assert.match(l.content[0].text, /cannot pay/);
     send({ id: 4, method: 'tools/call', params: { name: 'hire_agent', arguments: { agent: 41, input: 'x' } } }); const r = (await reply(4)).result; assert.equal(r.isError, true); assert.match(r.content[0].text, /cannot pay/);
   } finally { child.kill(); }
+});
+
+// ---- paying any x402 link ----
+const TRANSFER = [{ name: 'from', type: 'address' }, { name: 'to', type: 'address' }, { name: 'value', type: 'uint256' }, { name: 'validAfter', type: 'uint256' }, { name: 'validBefore', type: 'uint256' }, { name: 'nonce', type: 'bytes32' }];
+const RH_USDG = '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168', BASE_USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', TXH = '0x' + 'cd'.repeat(32);
+const enc = (o) => Buffer.from(JSON.stringify(o)).toString('base64'), dec = (s) => JSON.parse(Buffer.from(s, 'base64').toString());
+const LINK = 'https://tools.example/report';
+const offer = (o = {}) => ({ scheme: 'exact', network: 'eip155:4663', amount: '30000', asset: RH_USDG, payTo: WALLET, maxTimeoutSeconds: 120, extra: { name: 'Global Dollar', version: '1' }, ...o });
+// A stand-in link. `terms` is what it asks for (null: it is free); `take` decides what a paid request gets back.
+function shop(terms, { layout = 2, take = () => new Response('{"rows":3}', { headers: { 'payment-response': enc({ success: true, transaction: TXH }) } }) } = {}) {
+  const calls = [], real = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const h = init.headers || {}, sent = h['payment-signature'] || h['x-payment'] || null;
+    calls.push({ url: String(url), method: init.method, body: init.body ?? null, headers: h, sent, redirect: init.redirect });
+    if (!terms) return new Response('free words');
+    if (sent) return take(dec(sent));
+    return layout === 2 ? Response.json({}, { status: 402, headers: { 'payment-required': enc({ x402Version: 2, resource: { url: LINK }, accepts: terms }) } })
+      : Response.json({ x402Version: 1, error: 'Payment required', accepts: terms.map(({ amount, ...a }) => ({ ...a, maxAmountRequired: amount, resource: LINK })) }, { status: 402 });
+  };
+  return { calls, done: () => { globalThis.fetch = real; } };
+}
+const counting = () => { const account = privateKeyToAccount(generatePrivateKey()), box = { account, signs: 0 }; box.signer = { address: async (chain) => { box.chain = chain; return account.address; }, signTypedData: (td) => { box.signs++; return account.signTypedData(td); } }; return box; };
+
+test('payLink reads a price, signs exactly that to the payee, and hands back the answer', async () => {
+  const me = counting(), w = shop([offer({ amount: '90000' }), offer()]);
+  try {
+    assert.deepEqual(await sdk.getLinkTerms(LINK), { free: false, price: '30000', coin: 'USDG', network: 'eip155:4663', asset: RH_USDG, payTo: WALLET });
+    const r = await sdk.payLink(LINK, { signer: me.signer, maxAmount: '0.05', body: { symbol: 'AAPL' } });
+    assert.equal(await r.response.text(), '{"rows":3}'); assert.equal(r.paid, '30000'); assert.equal(r.transaction, TXH); assert.equal(r.payer, me.account.address); assert.equal(r.coin, 'USDG');
+    const [, ask, paid] = w.calls; // the first call was getLinkTerms
+    assert.equal(ask.sent, null); assert.equal(paid.url, LINK); assert.equal(paid.method, 'POST'); assert.equal(paid.body, '{"symbol":"AAPL"}'); assert.equal(paid.headers['content-type'], 'application/json'); assert.equal(paid.redirect, 'error');
+    const sent = dec(paid.headers['payment-signature']), a = sent.payload.authorization;
+    assert.equal(sent.x402Version, 2); assert.equal(sent.accepted.amount, '30000'); assert.deepEqual(sent.resource, { url: LINK }); // the cheaper of the two offers
+    assert.equal(a.to, WALLET); assert.equal(a.value, '30000'); assert.equal(me.chain, 4663);
+    const life = Number(a.validBefore) - Math.floor(Date.now() / 1000); assert.ok(life > 100 && life <= 120);
+    assert.equal(await verifyTypedData({ address: me.account.address, domain: { name: 'Global Dollar', version: '1', chainId: 4663, verifyingContract: RH_USDG }, types: { TransferWithAuthorization: TRANSFER }, primaryType: 'TransferWithAuthorization', message: a, signature: sent.payload.signature }), true);
+  } finally { w.done(); }
+});
+
+test('payLink pays the older layout too, in USDC on Base, and never a coin off its list', async () => {
+  const me = counting();
+  let w = shop([offer({ network: 'base', asset: BASE_USDC, amount: '10000', extra: { name: 'USD Coin', version: '2' } })], { layout: 1, take: () => new Response('ok', { headers: { 'x-payment-response': enc({ success: true, transaction: TXH }) } }) });
+  try {
+    const r = await sdk.payLink(LINK, { signer: me.signer, maxAmount: 1 });
+    assert.equal(r.coin, 'USDC'); assert.equal(r.network, 'eip155:8453'); assert.equal(r.transaction, TXH); assert.equal(me.chain, 8453); assert.equal(w.calls[1].method, 'GET');
+    const sent = dec(w.calls[1].headers['x-payment']);
+    assert.equal(sent.x402Version, 1); assert.equal(sent.scheme, 'exact'); assert.equal(sent.network, 'base');
+    assert.equal(await verifyTypedData({ address: me.account.address, domain: { name: 'USD Coin', version: '2', chainId: 8453, verifyingContract: BASE_USDC }, types: { TransferWithAuthorization: TRANSFER }, primaryType: 'TransferWithAuthorization', message: sent.payload.authorization, signature: sent.payload.signature }), true);
+  } finally { w.done(); }
+  // The same coin address on another chain, another coin on ours, and a scheme that is not "exact": none is signed for.
+  for (const bad of [offer({ network: 'eip155:1' }), offer({ asset: '0x' + '9'.repeat(40) }), offer({ scheme: 'upto' })]) {
+    w = shop([bad]); try { await assert.rejects(sdk.payLink(LINK, { signer: me.signer, maxAmount: 1 }), (e) => e.code === 'no_coin' && /nothing was signed/.test(e.message)); } finally { w.done(); }
+  }
+  w = shop([offer({ payTo: 'someone' })]); try { await assert.rejects(sdk.payLink(LINK, { signer: me.signer, maxAmount: 1 }), (e) => e.code === 'not_x402'); } finally { w.done(); }
+  assert.equal(me.signs, 1);
+});
+
+test('payLink signs nothing for a free link, a price over the ceiling, or a call with no ceiling', async () => {
+  const me = counting();
+  let w = shop(null);
+  try {
+    const r = await sdk.payLink(LINK, { signer: me.signer, maxAmount: '0.01' }); assert.equal(await r.response.text(), 'free words'); assert.equal(r.paid, '0'); assert.equal(r.transaction, null);
+    assert.deepEqual(await sdk.getLinkTerms(LINK), { free: true });
+    await assert.rejects(sdk.payLink(LINK, { signer: me.signer }), (e) => e.code === 'no_limit'); assert.equal(w.calls.length, 2); // not even asked
+    await assert.rejects(sdk.payLink('http://tools.example/x', { signer: me.signer, maxAmount: 1 }), (e) => e.code === 'bad_link');
+    await assert.rejects(sdk.payLink('not a link', { signer: me.signer, maxAmount: 1 }), (e) => e.code === 'bad_link');
+  } finally { w.done(); }
+  w = shop([offer()]);
+  try {
+    await assert.rejects(sdk.payLink(LINK, { signer: me.signer, maxAmount: '0.02' }), (e) => e.code === 'policy' && e.reason === 'per_call' && /\$0\.03/.test(e.message));
+    await assert.rejects(sdk.payLink(LINK, { maxAmount: 1 }), (e) => e.code === 'no_signer');
+    assert.equal(w.calls.filter((c) => c.sent).length, 0);
+  } finally { w.done(); }
+  // A link that turns the payment down says so, and one that fails after it still hands its answer back.
+  w = shop([offer()], { take: () => Response.json({ error: 'insufficient\nfunds' }, { status: 402 }) });
+  try { await assert.rejects(sdk.payLink(LINK, { signer: me.signer, maxAmount: 1 }), (e) => e.code === 'refused' && /It said: insufficient funds/.test(e.message)); } finally { w.done(); }
+  w = shop([offer()], { take: () => new Response('broke', { status: 500 }) });
+  try { const r = await sdk.payLink(LINK, { signer: me.signer, maxAmount: 1 }); assert.equal(r.response.ok, false); assert.equal(r.paid, '30000'); assert.equal(r.transaction, null); } finally { w.done(); }
+  assert.equal(me.signs, 2);
+});
+
+test('a client pays links inside the same limits as runs', async () => {
+  const me = counting(), w = shop([offer()]), paid = [];
+  const make = (policy, more = {}) => sdk.createClient({ signer: me.signer, policy, ...more });
+  try {
+    await assert.rejects(make({}).payLink(LINK), (e) => e.code === 'no_limit'); // a client with no cap for one call needs one given
+    await assert.rejects(make({ maxPerCall: '0.02' }).payLink(LINK), (e) => e.reason === 'per_call' && /This link costs \$0\.03/.test(e.message));
+    await assert.rejects(make({ maxPerCall: 1, allowAgents: [41] }).payLink(LINK), (e) => e.reason === 'not_allowed'); // a list of agents pays nothing else
+    await assert.rejects(make({ maxPerCall: 1, allowHosts: ['other.example'] }).payLink(LINK), (e) => e.reason === 'not_allowed');
+    await assert.rejects(make({ maxPerCall: 1, expiresAt: '2020-01-01' }).payLink(LINK), (e) => e.reason === 'expired');
+    await assert.rejects(make({ maxPerCall: 1 }).payLink(LINK, { maxAmount: '0.01' }), (e) => e.reason === 'per_call'); // a lower ceiling for one call
+    assert.equal(me.signs, 0);
+    const c = make({ maxPerCall: '0.05', maxPerDay: '0.07', allowAgents: [41], allowHosts: ['Tools.Example'] }, { onPayment: (p) => paid.push(p) });
+    assert.deepEqual(c.policy.allowHosts, ['tools.example']);
+    assert.equal((await c.payLink(LINK)).paid, '30000'); assert.equal(await c.spentToday(), 30_000n);
+    assert.deepEqual({ ...paid[0], spentToday: 0 }, { agent: null, url: LINK, amount: 30_000n, transaction: TXH, run: null, spentToday: 0 });
+    await c.payLink(LINK); await assert.rejects(c.payLink(LINK), (e) => e.reason === 'per_day'); // $0.06 + $0.03 would pass $0.07
+    assert.equal(me.signs, 2);
+  } finally { w.done(); }
 });

@@ -1,7 +1,7 @@
 {
   "name": "zerolux",
-  "version": "0.2.0",
-  "description": "Hire AI agents on Zero Lux from your own code or your own AI: read an agent, pay for one run in USDG on Robinhood Chain, get its answer. Spending limits built in. No dependencies.",
+  "version": "0.3.0",
+  "description": "Hire AI agents on Zero Lux and pay any x402 link from your own code or your own AI: one signed stablecoin payment per call, spending limits built in. No dependencies.",
   "type": "module",
   "main": "./index.js",
   "types": "./index.d.ts",

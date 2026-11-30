@@ -5,7 +5,7 @@ export declare const ORIGIN: string;
 export declare class ZeroLuxError extends Error {
   /** The HTTP status of the reply, when there was one. */
   status?: number;
-  /** A short reason: "no_wallet", "wrong_chain", "no_signer", "policy". */
+  /** A short reason: "no_wallet", "wrong_chain", "no_signer", "policy", and for links "bad_link", "not_x402", "no_coin", "no_limit", "refused". */
 
   code?: string;
   /** For a policy refusal: "per_call", "per_day", "not_allowed" or "expired". */
@@ -106,8 +106,40 @@ export declare function answerNodes(text: string, options?: Options & { doc?: Do
 /** Browser only: the stars-and-words form for rating a run, as DOM nodes. */
 export declare function rateNodes(data: RunResult, options?: Options & { doc?: Document }): Node[];
 
+/** A dollar coin the SDK will sign for (six decimals). `network` is a CAIP-2 chain such as "eip155:4663". */
+export interface Coin { symbol?: string; network: string; asset: string; name: string; version: string }
+/** The coins paid by default: USDG on Robinhood Chain and USDC on Base. */
+export declare const COINS: Coin[];
+
+export interface LinkOptions {
+  /** Defaults to POST when there is a body, otherwise GET. */
+  method?: string;
+  /** A string, or an object that is sent as JSON. */
+  body?: string | Record<string, unknown> | unknown[];
+  headers?: Record<string, string>;
+  /** The coins that may be paid with. Defaults to COINS. */
+  coins?: Coin[];
+}
+export type LinkTerms = { free: true } | { free: false; price: string; coin: string | null; network: string; asset: string; payTo: string };
+export interface LinkResult {
+  /** The link's answer, unread: `await response.json()` or `.text()`. */
+  response: Response;
+  /** What was signed for, in units of the coin. "0" when the link was free. */
+  paid: string;
+  /** The transaction the link reports, or null when it reports none. */
+  transaction: string | null;
+  payer?: string;
+  payTo?: string;
+  coin?: string | null;
+  network?: string;
+}
+/** What an x402 link costs, before any money moves. */
+export declare function getLinkTerms(url: string | URL, options?: LinkOptions): Promise<LinkTerms>;
+/** Pay for one request to any x402 link. `maxAmount` (dollars) is required unless `limits` carries a per-call cap. */
+export declare function payLink(url: string | URL, options: LinkOptions & { signer?: Signer; maxAmount?: string | number; limits?: Limits }): Promise<LinkResult>;
+
 /** What `createClient` checks before signing. You do not normally build one yourself. */
-export interface Limits { check(agent: number, amount: bigint): Promise<void>; signed(agent: number, amount: bigint): Promise<void> }
+export interface Limits { capped: boolean; check(agent: number, amount: bigint): Promise<void>; checkLink(host: string, amount: bigint): Promise<void>; signed(agent: number | null, amount: bigint): Promise<void> }
 
 export interface Policy {
   /** The most one run may cost, in dollars of USDG: "0.50". */
@@ -116,6 +148,8 @@ export interface Policy {
   maxPerDay?: string | number;
   /** The only agents that may be hired. */
   allowAgents?: (number | string)[];
+  /** The only hosts whose x402 links may be paid, such as "api.example.com". With `allowAgents` set and this unset, no link is paid. */
+  allowHosts?: string[];
   /** A date after which nothing is signed. */
   expiresAt?: string | number | Date;
 }
@@ -127,15 +161,15 @@ export interface ClientOptions extends Options {
   signer: Signer;
   policy?: Policy;
   ledger?: Ledger;
-  /** Called after each paid run. */
-  onPayment?: (payment: { agent: number; amount: bigint; transaction: string | null; run: string | null; spentToday: bigint }) => void;
+  /** Called after each paid run or paid link. For a link `agent` is null and `url` is set. */
+  onPayment?: (payment: { agent: number | null; url?: string; amount: bigint; transaction: string | null; run: string | null; spentToday: bigint }) => void;
   /** A share from 0 to 1 of the daily cap at which `onBudgetAlert` fires, once a day. */
   alertAt?: number;
   onBudgetAlert?: (alert: { share: number; spentToday: bigint; maxPerDay: bigint }) => void;
 }
 
 export interface Client {
-  policy: { maxPerCall: bigint | null; maxPerDay: bigint | null; allowAgents: number[] | null; expiresAt: string | null };
+  policy: { maxPerCall: bigint | null; maxPerDay: bigint | null; allowAgents: number[] | null; allowHosts: string[] | null; expiresAt: string | null };
   /** USDG units signed for so far today (UTC). */
   spentToday(): Promise<bigint>;
   getAgents(): Promise<Market>;
@@ -144,6 +178,9 @@ export interface Client {
   pay(id: number | string, input: string): Promise<{ ticket: string; terms: Terms; from: string }>;
   collect(id: number | string, input: string, ticket: string, options?: WaitOptions): Promise<RunResult>;
   run(id: number | string, input: string, options?: WaitOptions & { onTicket?: (ticket: string) => void }): Promise<RunResult>;
+  getLinkTerms(url: string | URL, options?: LinkOptions): Promise<LinkTerms>;
+  /** Pay any x402 link inside the policy. `maxAmount` may lower the per-call cap for this one call. */
+  payLink(url: string | URL, options?: LinkOptions & { maxAmount?: string | number }): Promise<LinkResult>;
 }
 
 /** Dollars as USDG units: units("0.05") is 50000n. */
