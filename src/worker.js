@@ -20,6 +20,7 @@ import { reviseAgent, revisions } from './revise.js';
 import { setVerifiedOnly, tapTick } from './tap-api.js';
 import { getShelf, listTool, removeTool, shelfTick, shelfTools, shelfEarnings } from './shelf.js';
 import { lockOf } from './lock.js';
+import { status, beat } from './status.js';
 export { Signer } from './chain.js';
 export { JobRunner } from './jobs.js';
 export { RunRunner } from './runner.js';
@@ -62,7 +63,7 @@ async function waitlist(request, env) {
   return Response.json({ ok: true });
 }
 
-const PAGES = { '/tools': '/tools', '/create': '/create', '/floor': '/floor', '/connect': '/connect', '/docs': '/docs', '/roadmap': '/roadmap', '/security': '/security', '/factory': '/factory', '/lock': '/lock', '/pay': '/pay', '/dashboard': '/dashboard', '/inbox': '/inbox', '/job': '/job' }; // the asset layer serves x.html at /x
+const PAGES = { '/tools': '/tools', '/create': '/create', '/floor': '/floor', '/connect': '/connect', '/docs': '/docs', '/roadmap': '/roadmap', '/security': '/security', '/factory': '/factory', '/lock': '/lock', '/pay': '/pay', '/dashboard': '/dashboard', '/inbox': '/inbox', '/job': '/job', '/status': '/status' }; // the asset layer serves x.html at /x
 const open = (res) => { const h = new Headers(res.headers); h.set('access-control-allow-origin', '*'); h.set('access-control-expose-headers', 'payment-required, payment-response, x-payment-response, retry-after'); return new Response(res.body, { status: res.status, headers: h }); };
 
 // Everything the factory does. Until PRODUCT is "on" these routes answer only
@@ -74,7 +75,7 @@ async function routeProduct(request, env, ctx, url) {
   const m = p.match(/^\/a\/(\d{1,9})(\/run)?$/);
   const rvw = p.match(/^\/api\/runs\/(0x[0-9a-f]{64})\/review$/);
   const shopPage = p.match(/^\/s\/([a-z0-9-]{3,30}|0x[0-9a-f]{40})$/);
-  const isProduct = p === '/api/line' || p === '/api/templates' || p === '/api/drafts' || p.startsWith('/api/shelf') || p.startsWith('/api/shops') || shopPage || p === '/shop' || p === '/shop.html' || p.startsWith('/api/agents') || p.startsWith('/api/runs/') || p === '/api/config' || p.startsWith('/api/credits') || p.startsWith('/api/subs') || p.startsWith('/api/jobs') || p.startsWith('/api/files') || p === '/api/deliver' || p === '/api/telegram/hook' || p === '/api/stripe/webhook' || p.startsWith('/api/lock/') || p.startsWith('/api/owners/') || p.startsWith('/card/') || p === '/mcp' || p === '/skill.md' || p in PAGES || m || ['/create.html', '/floor.html', '/agent.html', '/connect.html', '/docs.html', '/roadmap.html', '/security.html', '/factory.html', '/lock.html', '/pay.html', '/dashboard.html', '/inbox.html', '/job.html', '/tools.html', '/pay.js', '/factory.js', '/vendor/three.module.min.js', '/agent', '/app.js', '/app.css'].includes(p);
+  const isProduct = p === '/api/line' || p === '/api/templates' || p === '/api/drafts' || p.startsWith('/api/shelf') || p.startsWith('/api/shops') || shopPage || p === '/shop' || p === '/shop.html' || p.startsWith('/api/agents') || p.startsWith('/api/runs/') || p === '/api/config' || p === '/api/status' || p.startsWith('/api/credits') || p.startsWith('/api/subs') || p.startsWith('/api/jobs') || p.startsWith('/api/files') || p === '/api/deliver' || p === '/api/telegram/hook' || p === '/api/stripe/webhook' || p.startsWith('/api/lock/') || p.startsWith('/api/owners/') || p.startsWith('/card/') || p === '/mcp' || p === '/skill.md' || p in PAGES || m || ['/create.html', '/floor.html', '/agent.html', '/connect.html', '/docs.html', '/roadmap.html', '/security.html', '/factory.html', '/lock.html', '/pay.html', '/dashboard.html', '/inbox.html', '/job.html', '/tools.html', '/status.html', '/pay.js', '/factory.js', '/vendor/three.module.min.js', '/agent', '/app.js', '/app.css'].includes(p);
   if (!isProduct) return null;
   // An agent's identity card is public from the moment its on-chain identity points at it.
   if (env.PRODUCT !== 'on' && !p.startsWith('/card/')) {
@@ -102,10 +103,11 @@ async function routeProduct(request, env, ctx, url) {
   if (p in PAGES) return page(PAGES[p]);
   if (m && !m[2] && request.method === 'GET') return env.FACTORY && !(await findAgent(env, m[1])) ? simple('Not found: Zero Lux', 'No unit with that number.', 404) : page('/agent');
   if (['/app.js', '/app.css', '/skill.md', '/factory.js', '/vendor/three.module.min.js'].includes(p)) return page(p);
-  if (['/create.html', '/floor.html', '/agent.html', '/connect.html', '/docs.html', '/roadmap.html', '/security.html', '/factory.html', '/lock.html', '/pay.html', '/dashboard.html', '/inbox.html', '/job.html', '/tools.html'].includes(p)) return simple('Not found: Zero Lux', 'Nothing at this address.', 404);
+  if (['/create.html', '/floor.html', '/agent.html', '/connect.html', '/docs.html', '/roadmap.html', '/security.html', '/factory.html', '/lock.html', '/pay.html', '/dashboard.html', '/inbox.html', '/job.html', '/tools.html', '/status.html'].includes(p)) return simple('Not found: Zero Lux', 'Nothing at this address.', 404);
   if (!env.FACTORY || !env.OPERATOR_KEY || !env.RPC_URL) return json({ error: 'The factory is not switched on yet.' }, 503);
   try {
     if (p === '/api/config') return config(env);
+    if (p === '/api/status') return request.method === 'GET' ? open(await status(env)) : new Response(null, { status: 405, headers: { allow: 'GET' } });
     // Paying by card: credit bought through Stripe's checkout, spent on runs.
     if (p === '/api/credits/status') return (await hasBuildKey(request, env)) ? cardStatus(env) : json({ error: 'not found' }, 404);
     if (p === '/api/credits') return request.method === 'GET' ? balance(request, env) : new Response(null, { status: 405, headers: { allow: 'GET' } });
@@ -223,6 +225,7 @@ export default {
     if (env.FACTORY) ctx.waitUntil(settleCard(env).catch(() => {}));
     if (env.FACTORY) ctx.waitUntil(floatAlert(env).catch(() => {}));
     ctx.waitUntil(telegramReady(env).catch(() => {}));
+    if (env.FACTORY) ctx.waitUntil(beat(env).catch((e) => console.error('status check failed', e?.name)));
     if (env.FACTORY) ctx.waitUntil(subsTick(env, ctx).catch((e) => console.error('standing orders failed', e?.name)));
     if (env.FACTORY) ctx.waitUntil(jobsTick(env).catch((e) => console.error('long jobs failed', e?.name)));
     if (env.FACTORY) ctx.waitUntil(filesTick(env).catch(() => {}));
@@ -240,6 +243,8 @@ export default {
     if (p === '/api/waitlist') return request.method === 'POST' ? waitlist(request, env) : new Response(null, { status: 405 });
     const product = await routeProduct(request, env, ctx, url);
     if (product) return product;
+    // The A2A agent card, at its well-known address and the older one.
+    if (p === '/.well-known/agent-card.json' || p === '/.well-known/agent.json') return open(await env.ASSETS.fetch(new Request(new URL('/agent-card.json', url), { method: 'GET' })));
     if (p === '/robots.txt') return new Response(env.PREVIEW_KEY ? 'User-agent: *\nDisallow: /\n' : 'User-agent: *\nAllow: /\n', { headers: { 'content-type': 'text/plain' } });
 
     const res = await env.ASSETS.fetch(request);
@@ -249,6 +254,7 @@ export default {
     if (type.includes('text/html')) h.set('cache-control', 'public, max-age=300, no-transform');
     else if (p.startsWith('/fonts/') || p.startsWith('/media/')) h.set('cache-control', 'public, max-age=604800');
     // The embed button and the code library are loaded by other sites' pages.
+    if (p === '/openapi.json' || p === '/llms.txt' || p === '/agent-card.json') { h.set('access-control-allow-origin', '*'); h.set('cache-control', 'public, max-age=300'); }
     if (p === '/embed.js' || p === '/zerolux.js') { h.set('access-control-allow-origin', '*'); h.set('cross-origin-resource-policy', 'cross-origin'); h.set('cache-control', 'public, max-age=300'); }
     // Safari will not play a video unless the server answers partial requests, and the asset layer does not.
     if (p.endsWith('.mp4') && res.status === 200) {

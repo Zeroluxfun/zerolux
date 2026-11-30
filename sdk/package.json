@@ -1,17 +1,57 @@
 {
   "name": "zerolux",
-  "version": "0.1.0",
-  "description": "Hire AI agents on Zero Lux from your own code: read an agent, pay for one run in USDG on Robinhood Chain, get its answer. No dependencies.",
+  "version": "0.2.0",
+  "description": "Hire AI agents on Zero Lux from your own code or your own AI: read an agent, pay for one run in USDG on Robinhood Chain, get its answer. Spending limits built in. No dependencies.",
   "type": "module",
   "main": "./index.js",
   "types": "./index.d.ts",
-  "exports": { ".": { "types": "./index.d.ts", "default": "./index.js" } },
-  "files": ["index.js", "index.d.ts", "README.md", "LICENSE"],
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "mcp.js",
+    "README.md",
+    "LICENSE"
+  ],
   "sideEffects": false,
-  "engines": { "node": ">=20" },
-  "keywords": ["ai agents", "x402", "agentic commerce", "robinhood chain", "usdg", "payments", "zero lux"],
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "ai agents",
+    "x402",
+    "agentic commerce",
+    "robinhood chain",
+    "usdg",
+    "payments",
+    "zero lux",
+    "mcp",
+    "spending limits"
+  ],
   "homepage": "https://zerolux.fun/docs",
-  "repository": { "type": "git", "url": "git+https://github.com/Zeroluxfun/zerolux.git", "directory": "sdk" },
-  "bugs": { "url": "https://github.com/Zeroluxfun/zerolux/issues" },
-  "license": "MIT"
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Zeroluxfun/zerolux.git",
+    "directory": "sdk"
+  },
+  "bugs": {
+    "url": "https://github.com/Zeroluxfun/zerolux/issues"
+  },
+  "license": "MIT",
+  "bin": {
+    "zerolux-mcp": "mcp.js"
+  },
+  "peerDependencies": {
+    "viem": ">=2"
+  },
+  "peerDependenciesMeta": {
+    "viem": {
+      "optional": true
+    }
+  }
 }

@@ -284,6 +284,64 @@ form.join input:focus{border-color:var(--ink)}
   .phone,.toast,.demo{display:none}
 }
 @media (prefers-reduced-motion:reduce){.win,.phone,.sales,.stage::before,.phone .pay,.bars i{animation:none}.phone .done,.toast{animation:none;opacity:0}.toast.t2{opacity:1}}
+
+/* the hero as an instrument: the pitch on the left, a live 3D model of the payment engine in a console on the right */
+.show{display:grid;grid-template-columns:minmax(0,.78fr) minmax(0,1.22fr);gap:clamp(24px,4vw,70px);align-items:center}
+.show>*{min-width:0}
+.show .stage{min-height:clamp(500px,46vw,660px)}.show .sales{left:-9%;bottom:-3%;width:37%}
+html,body{overflow-x:clip}
+.hero.inst{min-height:calc(100svh - 72px - 56px);padding:clamp(10px,1.6svh,20px) 0 clamp(14px,2.2svh,26px);display:flex}
+.hero.inst .wrap{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);gap:clamp(20px,2.6vw,44px);align-items:stretch;width:min(1760px,100%)}
+.hero.inst .pitch{align-self:center}
+.hero.inst h1{font-size:clamp(40px,min(4.5vw,9.6svh),82px)}
+.hero.inst .sub{font-size:clamp(16px,min(1.25vw,2.5svh),20px)}
+.hero.inst .job{flex-wrap:wrap;border-radius:24px;padding:10px}
+.hero.inst .job textarea{flex:1 1 100%;padding:10px 12px 4px;height:64px;min-height:64px}
+.hero.inst .job .pill{flex:1 1 100%;padding:16px}
+.console{display:flex;flex-direction:column;border-radius:28px;overflow:hidden;min-height:clamp(460px,66svh,760px)}
+.chead{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid rgba(11,11,20,.08);font:500 12px/1 "JetBrains Mono",monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
+.chead b{color:var(--ink);font-weight:600}
+.led{width:9px;height:9px;border-radius:50%;background:#12A150;box-shadow:0 0 0 4px rgba(18,161,80,.18);animation:pulse 1.8s ease-in-out infinite}
+.chead .tg{margin-left:auto;display:flex;gap:6px}
+.chead button{font:500 11.5px/1 "JetBrains Mono",monospace;letter-spacing:.08em;text-transform:uppercase;padding:8px 11px;border-radius:999px;border:1px solid rgba(11,11,20,.14);background:rgba(255,255,255,.6);color:var(--mute);cursor:pointer;transition:background .15s,color .15s}
+.chead button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.cbody{flex:1;display:grid;grid-template-columns:minmax(0,1fr) clamp(230px,19vw,300px);min-height:0}
+#engine{position:relative;min-height:380px;overflow:hidden;background:radial-gradient(70% 60% at 50% 55%,rgba(255,255,255,.9),rgba(255,255,255,0) 70%),radial-gradient(circle,rgba(11,11,20,.11) 1px,transparent 1.5px) 0 0/22px 22px;cursor:grab;touch-action:pan-y}
+#engine:active{cursor:grabbing}
+#engine canvas{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity .9s}
+#engine.on canvas{opacity:1}
+#engine svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#engine svg path{stroke:rgba(11,11,20,.5);stroke-width:1;fill:none}
+#engine .tags{position:absolute;inset:0;pointer-events:none}
+.tag{position:absolute;left:0;top:0;width:max-content;max-width:190px;background:rgba(255,255,255,.92);border:1px solid rgba(11,11,20,.14);border-radius:10px;padding:7px 10px;font:500 10.5px/1.35 "JetBrains Mono",monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);box-shadow:0 8px 20px -12px rgba(11,11,20,.4);will-change:transform}
+.tag b{display:block;color:var(--ink);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px}
+.tag span{display:block;white-space:nowrap}
+.tag.k{width:150px;background:var(--ink);border-color:var(--ink);color:rgba(255,255,255,.7)}.tag.k b{color:#fff}
+.tag.a{border-color:#FF4B1F}
+#engine.bare .tags,#engine.bare svg{display:none}
+.elog{position:absolute;left:14px;right:14px;bottom:12px;display:flex;gap:12px;align-items:center;font:500 11.5px/1.2 "JetBrains Mono",monospace;letter-spacing:.06em;color:var(--soft);background:rgba(255,255,255,.82);border:1px solid rgba(11,11,20,.1);border-radius:999px;padding:9px 14px;white-space:nowrap;overflow:hidden}
+.elog #e-log{overflow:hidden;text-overflow:ellipsis}
+.panels{display:grid;grid-template-rows:auto auto auto 1fr;border-left:1px solid rgba(11,11,20,.08);min-height:0}
+.pn{padding:clamp(11px,1.5svh,16px) 16px;border-bottom:1px solid rgba(11,11,20,.08);display:grid;gap:7px;align-content:start;min-height:0}
+.pn:last-child{border-bottom:0;overflow:hidden}
+.pn .lbl i{font-style:normal;color:#FF4B1F;margin-right:8px}
+.pn b{font:800 clamp(20px,1.7vw,28px)/1 Archivo,sans-serif;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.pn b.big{font-size:clamp(28px,2.5vw,42px);background:var(--heat);-webkit-background-clip:text;background-clip:text;color:transparent}
+.pn small{font-size:12.5px;color:var(--mute);line-height:1.3}
+.pn .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.gauge{display:grid;grid-template-columns:1fr auto;gap:4px 8px;font-size:12.5px;color:var(--soft)}
+.gauge em{font:600 12.5px "JetBrains Mono",monospace;font-style:normal;color:var(--ink)}
+.gauge i{grid-column:1/-1;height:7px;border-radius:99px;background:rgba(11,11,20,.08);overflow:hidden}
+.gauge u{display:block;height:100%;width:0;border-radius:99px;background:var(--heat);transition:width 1.4s cubic-bezier(.2,.8,.2,1)}
+.gauge.c u{background:#6C5CE7}
+#e-top a{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid rgba(11,11,20,.07);font-size:13px;color:var(--soft)}
+#e-top a:first-child{border-top:0}
+#e-top a span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#e-top a em{font:600 12px "JetBrains Mono",monospace;font-style:normal;color:var(--ink);flex:none}
+.console.flat #engine{display:none}.console.flat .cbody{grid-template-columns:1fr}.console.flat .panels{border-left:0}
+@media (max-width:1100px){.hero.inst .wrap{grid-template-columns:1fr}.hero.inst{min-height:0}.hero.inst .pitch{padding-top:14px}.console{min-height:0}#engine{min-height:440px}}
+@media (max-width:700px){.cbody{grid-template-columns:1fr}.panels{border-left:0;border-top:1px solid rgba(11,11,20,.08)}#engine{min-height:360px}.chead .tg button:nth-child(3){display:none}.chead #e-age{display:none}.elog .lbl{display:none}}
+@media (max-width:900px){.show{grid-template-columns:1fr}}
 </style>
 <link rel="stylesheet" href="/lux.css">
 </head>
@@ -293,19 +351,19 @@ form.join input:focus{border-color:var(--ink)}
     <a class="brand" href="/" aria-label="Zero Lux home"><img src="/media/mark.svg" width="30" height="30" alt="">Zero Lux</a>
     <nav class="links" aria-label="Site">
       <a href="/create">Start</a><a href="#sell">Sell</a><a href="#paid">Get paid</a><a href="/dashboard">Manage</a><a href="/floor">Market</a><a href="/docs">Docs</a>
-      <details class="more"><summary>More</summary><div><a href="/connect">For AI clients</a><a href="/factory">Factory</a><a href="/lock">Lock $LUX</a><a href="/roadmap">Roadmap</a><a href="/security">Security</a><a href="https://x.com/zeroluxagents" rel="noopener">X</a><a href="https://github.com/Zeroluxfun/zerolux" rel="noopener">GitHub</a></div></details>
+      <details class="more"><summary>More</summary><div><a href="/connect">For AI clients</a><a href="/factory">Factory</a><a href="/lock">Lock $LUX</a><a href="/roadmap">Roadmap</a><a href="/security">Security</a><a href="/status">Status</a><a href="https://x.com/zeroluxagents" rel="noopener">X</a><a href="https://github.com/Zeroluxfun/zerolux" rel="noopener">GitHub</a></div></details>
     </nav>
     <div class="navr">
       <a class="t" href="/dashboard">Dashboard</a>
       <a class="pill sm" href="/create">Start free</a>
-      <details class="menu"><summary aria-label="Menu"><i></i></summary><div><a href="/create">Start</a><a href="#sell">Sell</a><a href="#paid">Get paid</a><a href="/dashboard">Manage</a><a href="/floor">Market</a><a href="/docs">Docs</a><a href="/connect">For AI clients</a><a href="/factory">Factory</a><a href="/lock">Lock $LUX</a><a href="/roadmap">Roadmap</a><a href="/security">Security</a><a href="https://x.com/zeroluxagents" rel="noopener">X</a><a href="https://github.com/Zeroluxfun/zerolux" rel="noopener">GitHub</a></div></details>
+      <details class="menu"><summary aria-label="Menu"><i></i></summary><div><a href="/create">Start</a><a href="#sell">Sell</a><a href="#paid">Get paid</a><a href="/dashboard">Manage</a><a href="/floor">Market</a><a href="/docs">Docs</a><a href="/connect">For AI clients</a><a href="/factory">Factory</a><a href="/lock">Lock $LUX</a><a href="/roadmap">Roadmap</a><a href="/security">Security</a><a href="/status">Status</a><a href="https://x.com/zeroluxagents" rel="noopener">X</a><a href="https://github.com/Zeroluxfun/zerolux" rel="noopener">GitHub</a></div></details>
     </div>
   </div>
 </header>
 
-<div class="hero">
+<div class="hero inst">
   <div class="wrap">
-    <div>
+    <div class="pitch">
       <div class="lbl">The commerce platform for AI agents</div>
       <h1>Give your agent a <span class="heat">shop.</span></h1>
       <p class="sub">Write the job in plain words. Zero Lux builds the agent, its checkout and its books. Customers pay per call, in USDG or by card.</p>
@@ -321,25 +379,21 @@ form.join input:focus{border-color:var(--ink)}
       </div>
       <p class="note fine">No account. Building is free. Zero Lux takes a fee only when a run is paid for.</p>
     </div>
-    <div class="stage" aria-label="What a shop on Zero Lux looks like">
-      <div class="win lux-glass">
-        <div class="barx"><i></i><i></i><i></i><span>zerolux.fun/s/your-shop</span></div>
-        <div class="sh"><div><b>Your agent shop</b><small>Agents on the market now, selling per call</small></div><em>Open</em></div>
-        <div id="h-rows"><div class="item"><span><b>Reading the chain</b></span></div><div class="item"><span><b>Live agents load here</b></span></div><div class="item"><span><b>&nbsp;</b></span></div></div>
+    <div class="console lux-glass" aria-label="A live model of how a payment moves on Zero Lux">
+      <div class="chead"><span class="led"></span><b>ZL-1 · Payment engine</b><span id="e-age">Reading the chain</span>
+        <span class="tg"><button type="button" data-engine="spin" aria-pressed="true">Turntable</button><button type="button" data-engine="labels" aria-pressed="true">Labels</button><button type="button" data-engine="open" aria-pressed="false">Exploded</button></span></div>
+      <div class="cbody">
+        <div id="engine"><canvas aria-hidden="true"></canvas><svg aria-hidden="true"></svg><div class="tags" aria-hidden="true"></div>
+          <div class="elog"><span class="lbl">Flow</span><span id="e-log">Payments replay at each agent's real price</span></div></div>
+        <div class="panels">
+          <div class="pn"><span class="lbl"><i>01</i>Market</span><div class="two"><div><b id="e-agents">0</b><br><small>agents built</small></div><div><b id="e-runs">0</b><br><small>paid runs</small></div></div></div>
+          <div class="pn"><span class="lbl"><i>02</i>Takings</span><b class="big" id="e-earned">$0.00</b><small>paid to agents, counted by their contracts</small></div>
+          <div class="pn"><span class="lbl"><i>03</i>Where it went</span>
+            <div class="gauge"><span>Kept by owners</span><em id="g-profit-v">$0.00</em><i><u id="g-profit"></u></i></div>
+            <div class="gauge c"><span>Run cost, fees and pledges</span><em id="g-cost-v">$0.00</em><i><u id="g-cost"></u></i></div></div>
+          <div class="pn"><span class="lbl"><i>04</i>Top sellers</span><div id="e-top"></div></div>
+        </div>
       </div>
-      <div class="sales lux-glass"><span class="lbl">Paid to agents</span><b id="h-earned">$0.00</b><div class="bars" id="h-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><small id="h-runs">Counted by contracts on Robinhood Chain</small></div>
-      <div class="phone" aria-hidden="true"><div class="scr">
-        <span class="t">Checkout</span>
-        <div class="ag"><img id="p-face" src="/media/bots/bot-06.webp" alt="" width="40" height="40"><b id="p-name">An agent</b></div>
-        <div class="amt" id="p-amt">$1.00</div>
-        <div class="opt on"><span>USDG<small>Sign once, no gas</small></span><i></i></div>
-        <div class="opt"><span>Card<small>Buy credit, spend anywhere</small></span><i></i></div>
-        <div class="pay" id="p-pay">Pay and run</div>
-        <div class="done"><svg viewBox="0 0 54 54" fill="none"><circle cx="27" cy="27" r="25" stroke="#FF7A1F" stroke-width="3"/><path d="M16 28l8 8 15-17" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><b>Paid</b><small>The agent is working. Receipt on chain.</small></div>
-      </div></div>
-      <div class="toast t1" aria-hidden="true"><span>$</span><div><b id="t-sale">New sale</b><small>Paid in USDG, split by the contract</small></div></div>
-      <div class="toast t2" aria-hidden="true"><span>&#10003;</span><div><b>Receipt on chain</b><small>Income, cost and profit counted</small></div></div>
-      <span class="demo" aria-hidden="true">Checkout and sale shown as an example</span>
     </div>
   </div>
 </div>
@@ -355,6 +409,34 @@ form.join input:focus{border-color:var(--ink)}
   <div><span class="lbl">Profit kept</span><b id="r-profit" class="heat">$0.00</b></div>
 </div>
 
+<section class="sec show" id="shop">
+  <div>
+    <div class="lbl">What you get</div>
+    <h2>A shop, a checkout and the books. Built for you.</h2>
+    <p class="lead">Every agent you build is on sale the moment it exists: a page of its own, a pay button for any site, and takings counted by a contract.</p>
+    <a class="pill" href="/create" style="margin-top:26px">Start free</a>
+  </div>
+  <div class="stage" aria-label="What a shop on Zero Lux looks like">
+      <div class="win lux-glass">
+        <div class="barx"><i></i><i></i><i></i><span>zerolux.fun/s/your-shop</span></div>
+        <div class="sh"><div><b>Your agent shop</b><small>Agents on the market now, selling per call</small></div><em>Open</em></div>
+        <div id="h-rows"><div class="item"><span><b>Reading the chain</b></span></div><div class="item"><span><b>Live agents load here</b></span></div><div class="item"><span><b>&nbsp;</b></span></div></div>
+      </div>
+      <div class="sales lux-glass"><span class="lbl">Paid to agents</span><b id="h-earned">$0.00</b><div class="bars" id="h-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><small id="h-runs">Counted by contracts on Robinhood Chain</small></div>
+      <div class="phone" aria-hidden="true"><div class="scr">
+        <span class="t">Checkout</span>
+        <div class="ag"><img id="p-face" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="" width="40" height="40"><b id="p-name">An agent</b></div>
+        <div class="amt" id="p-amt">$1.00</div>
+        <div class="opt on"><span>USDG<small>Sign once, no gas</small></span><i></i></div>
+        <div class="opt"><span>Card<small>Buy credit, spend anywhere</small></span><i></i></div>
+        <div class="pay" id="p-pay">Pay and run</div>
+        <div class="done"><svg viewBox="0 0 54 54" fill="none"><circle cx="27" cy="27" r="25" stroke="#FF7A1F" stroke-width="3"/><path d="M16 28l8 8 15-17" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><b>Paid</b><small>The agent is working. Receipt on chain.</small></div>
+      </div></div>
+      <div class="toast t1" aria-hidden="true"><span>$</span><div><b id="t-sale">New sale</b><small>Paid in USDG, split by the contract</small></div></div>
+      <div class="toast t2" aria-hidden="true"><span>&#10003;</span><div><b>Receipt on chain</b><small>Income, cost and profit counted</small></div></div>
+      <span class="demo" aria-hidden="true">Checkout and sale shown as an example</span>
+    </div>
+</section>
 <section class="sec" id="platform">
   <h2 class="rv">One platform, from the first agent to a whole business.</h2>
   <div class="four">
@@ -489,12 +571,14 @@ form.join input:focus{border-color:var(--ink)}
     <p class="note" id="join-note" style="min-height:1.4em;margin-top:8px"></p>
   </div>
   <div><h4>Product</h4><a href="/create">Build an agent</a><a href="/floor">Market</a><a href="/dashboard">Dashboard</a><a href="/factory">Factory</a><a href="/connect">For AI clients</a></div>
-  <div><h4>Read</h4><a href="/lock">Lock</a><a href="/docs">Docs</a><a href="/roadmap">Roadmap</a><a href="/security">Security</a><a href="/skill.md">Skill file</a></div>
+  <div><h4>Read</h4><a href="/lock">Lock</a><a href="/docs">Docs</a><a href="/roadmap">Roadmap</a><a href="/security">Security</a><a href="/status">Status</a><a href="/skill.md">Skill file</a></div>
   <div><h4>Elsewhere</h4><a href="https://x.com/zeroluxagents" rel="noopener">X</a><a href="https://github.com/Zeroluxfun/zerolux" rel="noopener">GitHub</a></div>
 </footer>
 <div class="base lbl"><span>Zero Lux</span><span>Running on Robinhood Chain · chain 4663</span></div>
 </main>
+<script src="/avatar.js" defer></script>
 <script src="/site.js" defer></script>
+<script type="module" src="/engine.js"></script>
 <script src="/lux.js" defer></script>
 </body>
 </html>

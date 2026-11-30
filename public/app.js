@@ -238,7 +238,7 @@ async function pageAgent() {
   let A;
   // The owner's unsaved profile changes. pPhoto: undefined keeps the picture, null removes it, text is a new one (base64 JPEG).
   let pPhoto, pDirty = false, ownerAsked = false;
-  const botFace = () => '/media/bots/bot-' + String((A.id % 12) + 1).padStart(2, '0') + '.webp';
+  const botFace = () => window.zlAvatar(A.id);
   const psay = (t, cls = 'err') => { const e = $('#perr'); e.className = cls; e.textContent = t; };
   // The owner's unsaved changes to what the agent does: the model and tools picked, and whether anything was touched.
   let eModel, eTools = new Set(), eDirty = false;
@@ -1331,7 +1331,7 @@ async function pageShop() {
 
 // An owner's picture that fails to load, or loads as one flat colour, gives way to the house picture for that agent number.
 document.addEventListener('DOMContentLoaded', () => {
-  const swap = (img) => { const m = /\/api\/agents\/(\d+)\/photo/.exec(img.getAttribute('src') || ''); if (!m) return; img.classList.remove('own'); img.src = '/media/bots/bot-' + String((Number(m[1]) % 12) + 1).padStart(2, '0') + '.webp'; };
+  const swap = (img) => { const m = /\/api\/agents\/(\d+)\/photo/.exec(img.getAttribute('src') || ''); if (!m) return; img.classList.remove('own'); img.src = window.zlAvatar(Number(m[1])); };
   const flat = (img) => { try { const c = document.createElement('canvas'); c.width = c.height = 8; const x = c.getContext('2d'); x.drawImage(img, 0, 0, 8, 8); const d = x.getImageData(0, 0, 8, 8).data; let lo = 255, hi = 0; for (let i = 0; i < d.length; i += 4) { const v = (d[i] + d[i + 1] + d[i + 2]) / 3; if (v < lo) lo = v; if (v > hi) hi = v; } return hi - lo < 6; } catch { return false; } };
   const check = (e) => { const img = e.target; if (!(img instanceof HTMLImageElement) || !/\/api\/agents\/\d+\/photo/.test(img.getAttribute('src') || '')) return; if (e.type === 'error' || flat(img)) swap(img); };
   document.addEventListener('load', check, true); document.addEventListener('error', check, true);

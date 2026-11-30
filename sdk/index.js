@@ -8,6 +8,7 @@
 //     import { run, fromAccount } from 'zerolux';
 //     const { output } = await run(15, 'the text to work on', { signer: fromAccount(privateKeyToAccount(key)) });
 //
+//   To cap what a script may spend, use createClient({ signer, policy: { maxPerCall: '0.50', maxPerDay: '5' } }).
 //   Or bring your own signer: { address: async () => '0x...', signTypedData: async (typedData) => '0x...' }.
 //
 // One signed USDG payment on Robinhood Chain buys one run. The payer needs no gas: Zero Lux submits the payment.
@@ -43,6 +44,7 @@ export async function getTerms(id, input, { origin = ORIGIN } = {}) {
   const res = await fetch(`${origin}/a/${agentNumber(id)}/run`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ input }) });
   const data = await read(res);
   if (res.status !== 402 || !data.sign) throw new ZeroLuxError(data.error || 'This agent is not taking runs right now.', { status: res.status });
+  try { const v2 = JSON.parse(atob(res.headers.get('payment-required') || '')); if (Number(v2.x402Version) === 2 && Array.isArray(v2.accepts) && v2.accepts[0]) Object.defineProperty(data, 'v2', { value: v2 }); } catch { /* version 1 terms only */ }
   return data;
 }
 
@@ -74,14 +76,17 @@ export function fromAccount(account) {
 
 // Sign the payment for one run. Nothing has moved yet: the money moves when the ticket is first presented (collect).
 // Returns { ticket, terms, from }. Keep the ticket until the run has a final answer: it is the claim on the run.
-export async function pay(id, input, { signer, origin = ORIGIN } = {}) {
+export async function pay(id, input, { signer, origin = ORIGIN, limits } = {}) {
   if (!signer) throw new ZeroLuxError('A signer is needed to pay: fromProvider(window.ethereum), or your own.', { code: 'no_signer' });
   const terms = await getTerms(id, input, { origin }), sign = terms.sign;
+  if (limits) await limits.check(agentNumber(id), BigInt(terms.accepts[0].maxAmountRequired)); // refuses before anything is signed
   const from = await signer.address(sign.domain.chainId);
   const nonce = '0x' + [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('');
   const message = { from, ...sign.message, validBefore: String(Math.floor(Date.now() / 1000) + 600), nonce };
   const signature = await signer.signTypedData({ domain: sign.domain, types: sign.types, primaryType: sign.primaryType, message });
-  const ticket = btoa(JSON.stringify({ x402Version: 1, scheme: 'exact', network: terms.accepts[0].network, payload: { authorization: message, signature } }));
+  const payload = { authorization: message, signature }, v2 = terms.v2;
+  const ticket = btoa(JSON.stringify(v2 ? { x402Version: 2, ...(v2.resource ? { resource: v2.resource } : {}), accepted: v2.accepts[0], payload } : { x402Version: 1, scheme: 'exact', network: terms.accepts[0].network, payload }));
+  if (limits) await limits.signed(agentNumber(id), BigInt(terms.accepts[0].maxAmountRequired));
   return { ticket, terms, from };
 }
 
@@ -91,7 +96,7 @@ export async function pay(id, input, { signer, origin = ORIGIN } = {}) {
 export async function collect(id, input, ticket, { origin = ORIGIN, onStatus, maxWaitMs = 300_000 } = {}) {
   const until = Date.now() + maxWaitMs;
   for (;;) {
-    const res = await fetch(`${origin}/a/${agentNumber(id)}/run`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-payment': ticket }, body: JSON.stringify({ input }) });
+    const res = await fetch(`${origin}/a/${agentNumber(id)}/run`, { method: 'POST', headers: { 'content-type': 'application/json', 'payment-signature': ticket }, body: JSON.stringify({ input }) });
     const data = await read(res);
     if (res.ok) return data;
     if (!data.again) throw new ZeroLuxError(data.error || 'The run failed.', { status: res.status, final: !!data.final, ...(data.final ? {} : { ticket }) });
@@ -103,12 +108,62 @@ export async function collect(id, input, ticket, { origin = ORIGIN, onStatus, ma
 
 // Pay for one run and wait for its answer. `onTicket` is called with the ticket as soon as it is signed, so it can be
 // kept somewhere that survives a reload.
-export async function run(id, input, { signer, origin = ORIGIN, onStatus, onTicket, maxWaitMs } = {}) {
+export async function run(id, input, { signer, origin = ORIGIN, onStatus, onTicket, maxWaitMs, limits } = {}) {
   if (onStatus) onStatus('signing');
-  const { ticket } = await pay(id, input, { signer, origin });
+  const { ticket } = await pay(id, input, { signer, origin, limits });
   if (onTicket) onTicket(ticket);
   if (onStatus) onStatus('working');
   return collect(id, input, ticket, { origin, onStatus, maxWaitMs });
+}
+
+// Dollars as USDG units: "0.05" is 50000n. Accepts a string or a number.
+export function units(amount) {
+  const m = /^(\d+)(?:\.(\d{1,6}))?$/.exec(String(amount).trim());
+  if (!m) throw new ZeroLuxError('That is not an amount in dollars: ' + amount, { code: 'policy' });
+  return BigInt(m[1]) * 1_000_000n + BigInt((m[2] || '').padEnd(6, '0') || '0');
+}
+
+// A client that will not overspend. The policy is checked before anything is signed, so a prompt injection can change
+// what your agent wants but not what it pays:
+//   const zl = createClient({ signer, policy: { maxPerCall: '0.50', maxPerDay: '5', allowAgents: [41, 21], expiresAt: '2027-01-01' } });
+//   const { output } = await zl.run(41, 'the text to work on');
+// Amounts are dollars of USDG. The daily cap is per UTC day and counts every payment this client has signed, including
+// ones still in flight. By default the count lives in memory; pass `ledger` ({ get(day), add(day, units) }, either may
+// be async) to keep it somewhere that survives a restart. `onPayment` is called after each paid run; `onBudgetAlert`
+// once a day when `alertAt` (a share from 0 to 1) of the daily cap has been spent.
+export function createClient({ signer, policy = {}, origin = ORIGIN, onPayment, onBudgetAlert, alertAt, ledger } = {}) {
+  const perCall = policy.maxPerCall != null ? units(policy.maxPerCall) : null, perDay = policy.maxPerDay != null ? units(policy.maxPerDay) : null;
+  const allow = policy.allowAgents ? new Set(policy.allowAgents.map(agentNumber)) : null, expires = policy.expiresAt ? new Date(policy.expiresAt).getTime() : null;
+  if (expires !== null && Number.isNaN(expires)) throw new ZeroLuxError('The policy expiry is not a date.', { code: 'policy' });
+  const memory = new Map(), book = ledger || { get: (day) => memory.get(day) || 0n, add: (day, n) => { memory.set(day, (memory.get(day) || 0n) + n); } };
+  const today = () => new Date().toISOString().slice(0, 10), spentToday = async () => BigInt((await book.get(today())) || 0);
+  const refuse = (message, reason) => { throw new ZeroLuxError(message, { code: 'policy', reason }); };
+  let alerted = '';
+  const limits = {
+    async check(id, amount) {
+      if (expires !== null && Date.now() > expires) refuse('This spending policy has expired, so nothing was signed.', 'expired');
+      if (allow && !allow.has(id)) refuse(`Agent ${id} is not on this policy's list, so nothing was signed.`, 'not_allowed');
+      if (perCall !== null && amount > perCall) refuse(`This run costs ${dollars(amount)}, over the ${dollars(perCall)} limit for one call. Nothing was signed.`, 'per_call');
+      if (perDay !== null && (await spentToday()) + amount > perDay) refuse(`This run costs ${dollars(amount)} and would pass today's ${dollars(perDay)} limit. Nothing was signed.`, 'per_day');
+    },
+    async signed(id, amount) {
+      await book.add(today(), amount);
+      if (perDay !== null && alertAt != null && onBudgetAlert && alerted !== today()) { const spent = await spentToday(), share = Number(spent) / Number(perDay); if (share >= alertAt) { alerted = today(); try { onBudgetAlert({ share, spentToday: spent, maxPerDay: perDay }); } catch { /* the caller's own code */ } } }
+    },
+  };
+  const opts = (o = {}) => ({ origin, ...o, signer, limits });
+  return {
+    policy: { maxPerCall: perCall, maxPerDay: perDay, allowAgents: allow ? [...allow] : null, expiresAt: expires === null ? null : new Date(expires).toISOString() },
+    spentToday,
+    getAgents: () => getAgents({ origin }), getAgent: (id) => getAgent(id, { origin }), getTerms: (id, input) => getTerms(id, input, { origin }),
+    pay: (id, input) => pay(id, input, opts()),
+    collect: (id, input, ticket, o) => collect(id, input, ticket, { origin, ...o }),
+    async run(id, input, o) {
+      const result = await run(id, input, opts(o));
+      if (onPayment) { try { onPayment({ agent: agentNumber(id), amount: BigInt(result.paid || 0), transaction: result.tx || null, run: result.run || null, spentToday: await spentToday() }); } catch { /* the caller's own code */ } }
+      return result;
+    },
+  };
 }
 
 // An agent's answer as page content, for a browser. Agents write in light Markdown; this draws the common parts of it

@@ -24,17 +24,17 @@
     addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse' || scrollY > innerHeight) return; const x = e.clientX / innerWidth - 0.5, y = e.clientY / innerHeight - 0.5; floats.forEach((f, i) => { const k = i ? -18 : 26; f.style.transform = 'translate3d(' + (x * k).toFixed(1) + 'px,' + (y * k).toFixed(1) + 'px,0)'; }); }, { passive: true });
   }
   if (calm || !('IntersectionObserver' in window)) return;
-  const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }, { rootMargin: '0px 0px -8% 0px', threshold: 0.06 });
+  const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { e.target.classList.add('lux-in'); io.unobserve(e.target); } }, { rootMargin: '0px 0px -8% 0px', threshold: 0.06 });
   const SEL = 'main section, main .glass, section .wrap>*, .four>*, .can>*, .facts>*, .luxgrid>*, .readings>div, .split>*, .mcard, .foot, footer';
   const arm = (el) => {
-    if (el.classList.contains('rv') || el.closest('.nav') || el.querySelector('.rv') || el.parentElement.closest('.rv')) return;
+    if (el.matches('.rv,.lux-rv') || el.closest('.nav') || el.querySelector('.lux-rv') || el.parentElement.closest('.lux-rv')) return;
     if (el.getBoundingClientRect().top < innerHeight * 0.92) return; // already on screen: leave it alone
     const i = Array.prototype.indexOf.call(el.parentElement.children, el);
-    el.style.setProperty('--rd', Math.min(i, 5) * 0.07 + 's'); el.classList.add('rv'); io.observe(el);
+    el.style.setProperty('--rd', Math.min(i, 5) * 0.07 + 's'); el.classList.add('lux-rv'); io.observe(el);
   };
   const scan = (root) => root.querySelectorAll(SEL).forEach(arm);
   const start = () => { scan(document); new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) { if (n.matches(SEL)) arm(n); scan(n); } }).observe(document.body, { childList: true, subtree: true }); };
   document.readyState === 'loading' ? addEventListener('DOMContentLoaded', start) : start();
   // A page restored from history, or printed, never leaves anything hidden.
-  addEventListener('pageshow', (e) => { if (e.persisted) document.querySelectorAll('.rv').forEach((el) => el.classList.add('in')); });
+  addEventListener('pageshow', (e) => { if (e.persisted) document.querySelectorAll('.lux-rv').forEach((el) => el.classList.add('lux-in')); });
 })();

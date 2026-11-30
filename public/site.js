@@ -44,7 +44,7 @@
   const belt = $('#belt');
   const fillBelt = (inks) => { if (!belt) return; const one = inks.length ? inks : ['', '', '', '']; const row = []; while (row.length < 80) row.push(...one); belt.replaceChildren(...[...row, ...row].map((c) => el('i', { className: c }))); };
   fillBelt([]);
-  fetch('/api/agents').then((r) => (r.ok ? r.json() : null)).then((d) => {
+  (window.zlMarket = fetch('/api/agents').then((r) => (r.ok ? r.json() : null))).then((d) => {
     if (!d) return;
     const set = (id, v) => { const n = document.getElementById(id); if (n) n.textContent = v; };
     set('r-agents', d.totals.agents.toLocaleString('en-US'));
@@ -52,7 +52,7 @@
     set('r-income', usd(d.totals.income));
     set('r-profit', usd(d.totals.profit));
     // An agent's picture: its owner's own, or one of the twelve house emblems by its number.
-    const face = (a) => a.photo || '/media/bots/bot-' + String((a.id % 12) + 1).padStart(2, '0') + '.webp';
+    const face = (a) => a.photo || window.zlAvatar(a.id);
     const agents = [...d.agents].sort((a, b) => Number(b.stats?.profit || 0) - Number(a.stats?.profit || 0));
     const top = Math.max(1, ...agents.map((a) => Number(a.stats?.profit || 0)));
     fillBelt(agents.map((a) => { const h = Number(a.stats?.profit || 0) / top; return h > 0.75 ? 'w' : h > 0.35 ? 'o' : h > 0 ? 'm' : ''; }));
@@ -70,6 +70,12 @@
     // The ticker under the hero: every agent that has been paid, by name and price, going round.
     const tick = $('#tick'), sold = agents.filter((a) => (a.runs || 0) > 0).slice(0, 24);
     if (tick && sold.length >= 4) { const one = () => sold.map((a) => el('span', {}, a.name + ' ', el('b', { textContent: usd(a.price) + ' a call' }))); tick.replaceChildren(...one(), ...one()); tick.style.animationDuration = Math.max(40, sold.length * 7) + 's'; }
+    // The console beside the pitch: totals read from the contracts, where the money went, and who sold most.
+    const inc = Number(d.totals.income || 0), prof = Number(d.totals.profit || 0), read = Date.now(), wide = (id, part) => { const n = document.getElementById(id); if (n) requestAnimationFrame(() => { n.style.width = (inc ? Math.max(2, (part / inc) * 100) : 0) + '%'; }); };
+    set('e-agents', d.totals.agents.toLocaleString('en-US')); set('e-runs', d.totals.runs.toLocaleString('en-US')); set('e-earned', usd(inc));
+    set('g-profit-v', usd(prof)); set('g-cost-v', usd(inc - prof)); wide('g-profit', prof); wide('g-cost', inc - prof);
+    const tops = $('#e-top'); if (tops) tops.replaceChildren(...agents.filter((a) => Number(a.stats?.income || 0) > 0).slice(0, 6).map((a) => el('a', { href: '/a/' + a.id }, el('span', { textContent: a.name }), el('em', { textContent: usd(a.stats.income) }))));
+    const age = $('#e-age'); if (age) { const tick = () => { const s = Math.floor((Date.now() - read) / 1000); age.textContent = 'Read from chain ' + (s < 60 ? s + 's' : Math.floor(s / 60) + 'm') + ' ago'; }; tick(); setInterval(tick, 1000); }
     const rows = $('#f-rows');
     if (rows) {
       rows.replaceChildren(...(agents.length ? agents.slice(0, 5).map((a) => el('a', { className: 'row2', href: '/a/' + a.id },
@@ -97,7 +103,7 @@
 
 // An owner's picture that fails to load, or loads as one flat colour, gives way to the house picture for that agent number.
 document.addEventListener('DOMContentLoaded', () => {
-  const swap = (img) => { const m = /\/api\/agents\/(\d+)\/photo/.exec(img.getAttribute('src') || ''); if (!m) return; img.classList.remove('own'); img.src = '/media/bots/bot-' + String((Number(m[1]) % 12) + 1).padStart(2, '0') + '.webp'; };
+  const swap = (img) => { const m = /\/api\/agents\/(\d+)\/photo/.exec(img.getAttribute('src') || ''); if (!m) return; img.classList.remove('own'); img.src = window.zlAvatar(Number(m[1])); };
   const flat = (img) => { try { const c = document.createElement('canvas'); c.width = c.height = 8; const x = c.getContext('2d'); x.drawImage(img, 0, 0, 8, 8); const d = x.getImageData(0, 0, 8, 8).data; let lo = 255, hi = 0; for (let i = 0; i < d.length; i += 4) { const v = (d[i] + d[i + 1] + d[i + 2]) / 3; if (v < lo) lo = v; if (v > hi) hi = v; } return hi - lo < 6; } catch { return false; } };
   const check = (e) => { const img = e.target; if (!(img instanceof HTMLImageElement) || !/\/api\/agents\/\d+\/photo/.test(img.getAttribute('src') || '')) return; if (e.type === 'error' || flat(img)) swap(img); };
   document.addEventListener('load', check, true); document.addEventListener('error', check, true);

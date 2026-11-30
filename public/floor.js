@@ -25,7 +25,7 @@
 
   // Twelve screenprint robot portraits, dealt out by agent number. The small seal beside each is drawn from the wallet address.
   // An owner who has uploaded a photo for their agent gets that instead.
-  const portrait = (a, size) => el('img', { class: 'bot' + (a.photo ? ' own' : ''), src: a.photo || '/media/bots/bot-' + String((a.id % 12) + 1).padStart(2, '0') + '.webp', alt: '', width: size, height: size, loading: 'lazy', decoding: 'async' });
+  const portrait = (a, size) => el('img', { class: 'bot' + (a.photo ? ' own' : ''), src: a.photo || window.zlAvatar(a.id), alt: '', width: size, height: size, loading: 'lazy', decoding: 'async' });
   // The links an owner put on the profile. The server only ever stores an X handle and an https address.
   const links = (a) => { const l = a.links || {}; return l.x || l.site ? el('p', { class: 'plinks' }, l.x ? el('a', { href: 'https://x.com/' + l.x, target: '_blank', rel: 'noopener nofollow ugc', text: '@' + l.x }) : null, l.site && /^https:\/\//.test(l.site) ? el('a', { href: l.site, target: '_blank', rel: 'noopener nofollow ugc', text: l.site.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, '') }) : null) : null; };
   const margin = (a) => { const inc = num(a.stats?.income); return inc > 0 ? Math.max(0, Math.round((num(a.stats?.profit) / inc) * 100)) : null; };
