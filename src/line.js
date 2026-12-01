@@ -200,6 +200,9 @@ export async function createAgent(request, env, { shelfTools } = {}) {
     try { const paid = await shelfTools(env, body.shelf); if (paid.length) spec.paid = paid; }
     catch (e) { return json({ error: e.status ? e.message : 'Those tools could not be added. Try again in a minute.' }, e.status || 502); }
   }
+  // Learning (src/learn.js): a new agent keeps lessons from its own runs unless its builder says no ("learn": false).
+  // Its owner can switch it off later, or take any one lesson away, with a signed message.
+  if (body?.learn === false) delete spec.learn; else spec.learn = true;
   const hash = specHash(spec);
   if (await env.DB.prepare('SELECT 1 FROM agents WHERE spec_hash = ?').bind(hash).first()) return json({ error: 'This exact agent is already on the line.' }, 409);
 

@@ -182,7 +182,7 @@ async function pageCreate() {
       draft = { ...draft, draft: d.data.draft, spec: d.data.spec };
     }
     b.textContent = 'Putting it on chain…';
-    const r = await api('/api/agents', { draft: draft.draft, owner: $('#owner').value.trim(), price_usd: Number($('#price').value), tools: [...picked], model, ...(shelfPicked.size ? { shelf: [...shelfPicked] } : {}) });
+    const r = await api('/api/agents', { draft: draft.draft, owner: $('#owner').value.trim(), price_usd: Number($('#price').value), tools: [...picked], model, learn: $('#c-learn') ? $('#c-learn').checked : true, ...(shelfPicked.size ? { shelf: [...shelfPicked] } : {}) });
     if (!r.ok) { b.disabled = false; b.textContent = 'Put it on the line'; e2.textContent = r.data.error || 'That did not work. Try again.'; return; }
     location.href = '/a/' + r.data.id + '?new=1';
   });
@@ -333,7 +333,7 @@ async function pageAgent() {
     A = r.data.agent; const s = A.stats || {};
     document.title = A.name + ' · Zero Lux';
     $('#name').textContent = A.name; $('#tag').textContent = A.tagline || A.job;
-    $('#chips').replaceChildren(el('span', { class: 'chip hot', text: usd(A.price) + ' a call in USDG' }), el('span', { class: 'chip', text: A.model + ' model' }), ...(A.fee_discount ? [el('span', { class: 'chip', text: 'Fee ' + A.fee_bps / 100 + '% · built with $LUX locked' })] : []), ...(A.price_fee_bps ? [el('span', { class: 'chip', text: A.price_fee_bps / 100 + '% of price to Zero Lux' })] : []), ...A.tools.map((t) => el('span', { class: 'chip', text: cfg.tools[t] })), ...(A.identity ? [el('span', { class: 'chip', text: 'ERC-8004 #' + A.identity })] : []), ...(A.connections || []).map((c) => el('span', { class: 'chip', text: 'Own tools: ' + c.name + ' · ' + c.tools.length })), ...(A.revision > 1 ? [el('span', { class: 'chip', text: 'Version ' + A.revision })] : []), ...(A.status !== 'live' ? [el('span', { class: 'chip', text: 'Off the line' })] : []));
+    $('#chips').replaceChildren(el('span', { class: 'chip hot', text: usd(A.price) + ' a call in USDG' }), el('span', { class: 'chip', text: A.model + ' model' }), ...(A.learns ? [el('span', { class: 'chip', text: 'Learns from its runs' })] : []), ...(A.fee_discount ? [el('span', { class: 'chip', text: 'Fee ' + A.fee_bps / 100 + '% · built with $LUX locked' })] : []), ...(A.price_fee_bps ? [el('span', { class: 'chip', text: A.price_fee_bps / 100 + '% of price to Zero Lux' })] : []), ...A.tools.map((t) => el('span', { class: 'chip', text: cfg.tools[t] })), ...(A.identity ? [el('span', { class: 'chip', text: 'ERC-8004 #' + A.identity })] : []), ...(A.connections || []).map((c) => el('span', { class: 'chip', text: 'Own tools: ' + c.name + ' · ' + c.tools.length })), ...(A.revision > 1 ? [el('span', { class: 'chip', text: 'Version ' + A.revision })] : []), ...(A.status !== 'live' ? [el('span', { class: 'chip', text: 'Off the line' })] : []));
     if (A.rating?.count) $('#chips').prepend(el('span', { class: 'chip hot', text: stars(A.rating) + (A.rating.count === 1 ? ' review' : ' reviews') }));
     if (A.free_sample) $('#chips').append(el('span', { class: 'chip', text: 'Free sample' }));
     if (A.verified_only) $('#chips').append(el('span', { class: 'chip hot', text: 'Verified agents only' }));
@@ -351,7 +351,23 @@ async function pageAgent() {
     $('#instr').textContent = A.instructions;
     // What it has learned: lessons it wrote for itself after its own runs, when its owner has learning on.
     const learnt = A.lessons || [];
-    $('#lessons-view')?.replaceChildren(...(A.learns ? [el('p', { class: 'lbl', text: 'Lessons it wrote for itself from its own runs' }), ...(learnt.length ? learnt.map((l) => el('p', { class: 'note', text: '· ' + l.text })) : [el('p', { class: 'note', text: 'None yet. It writes one when a run teaches it something.' })])] : []));
+    // Its owner can take any one of them away, with a signed message. Anyone may press; only the owner's signature counts.
+    const forget = async (l, row, b) => {
+      b.disabled = true;
+      try {
+        const from = await connect();
+        if (from.toLowerCase() !== A.owner.toLowerCase()) throw new Error('Only the wallet that owns this agent (' + short(A.owner) + ') can remove a lesson.');
+        const path = '/api/agents/' + id + '/lessons/' + l.id + '/forget', first = await api(path, { prepare: true });
+        if (!first.ok) throw new Error(first.data.error || 'That did not go through. Try again.');
+        const asHex = '0x' + [...new TextEncoder().encode(first.data.message)].map((v) => v.toString(16).padStart(2, '0')).join('');
+        const signature = await eth().request({ method: 'personal_sign', params: [asHex, from] });
+        const r = await api(path, { time: first.data.time, signature });
+        if (!r.ok) throw new Error(r.data.error || 'That did not go through. Try again.');
+        row.remove();
+      } catch (x) { b.disabled = false; b.textContent = 'Remove'; row.querySelector('.lerr')?.remove(); row.append(el('span', { class: 'err lerr', text: ' ' + explain(x) })); }
+    };
+    const lessonRow = (l) => { const b = el('button', { class: 'lforget', type: 'button', text: 'Remove', title: 'The owner can remove a lesson' }), row = el('p', { class: 'note lesson' }, '· ' + l.text + ' ', l.id ? b : ''); b.addEventListener('click', () => forget(l, row, b)); return row; };
+    $('#lessons-view')?.replaceChildren(...(A.learns ? [el('p', { class: 'lbl', text: 'Lessons it wrote for itself from its own runs' }), ...(learnt.length ? learnt.map(lessonRow) : [el('p', { class: 'note', text: 'None yet. It writes one when a run teaches it something.' })])] : []));
     // Its skills: what each is for, and what it says when opened.
     $('#skills-view').replaceChildren(...((A.skills || []).length ? [el('p', { class: 'lbl', text: 'Skills it opens when a job calls for them' }), ...A.skills.map((k) => el('details', {}, el('summary', { class: 'note', text: k.name + ': ' + k.description }), el('pre', { style: 'margin-top:8px;max-height:260px;overflow:auto', text: k.body || '' })))] : []));
     if ($('#copy-go')) { $('#copy-go').hidden = $('#copy-note').hidden = !A.copyable; $('#copy-go').href = '/create?from=' + id; }

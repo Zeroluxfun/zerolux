@@ -120,3 +120,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 /* the note under an answer that says the next request is a reply to it */
 .followbar{display:grid;gap:8px;justify-items:start;border:1px solid var(--line);border-left:2px solid var(--ink);padding:14px 16px;border-radius:var(--r)}
 .followbar[hidden]{display:none}
+
+/* a lesson an agent keeps, with the owner's button to remove it */
+.lforget{background:none;border:0;padding:0;margin-left:6px;font:500 11.5px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.lforget:hover{color:var(--ink)}

@@ -9,6 +9,7 @@ import { setProfile, getPhoto, dropProfile } from './profile-api.js';
 import { balance, checkout, confirm, webhook, afterCard, settleCard, cardStatus, floatAlert } from './credits.js';
 import { tempoTopup } from './tempo.js';
 import { setSample } from './samples.js';
+import { forgetLesson } from './learn-api.js';
 import { createSub, listSubs, changeSub, subsTick } from './subs.js';
 import { withReview, postReview, hideReview } from './reviews.js';
 import { createJob, listJobs, getJob, changeJob, jobsTick } from './jobs.js';
@@ -184,6 +185,13 @@ async function routeProduct(request, env, ctx, url) {
       if (request.method !== 'POST') return json({ error: 'POST the setting, signed by the wallet that owns the agent.' }, 405, { allow: 'POST' });
       const a = await findAgent(env, vo[1]);
       return a ? await setVerifiedOnly(request, env, a) : json({ error: 'No agent with that number.' }, 404);
+    }
+    // One lesson taken off an agent by its owner, with a signed message (src/learn-api.js).
+    const ls = p.match(/^\/api\/agents\/(\d{1,9})\/lessons\/(\d{1,12})\/forget$/);
+    if (ls) {
+      if (request.method !== 'POST') return json({ error: 'POST it, signed by the wallet that owns the agent.' }, 405, { allow: 'POST' });
+      const a = await findAgent(env, ls[1]);
+      return a ? await forgetLesson(request, env, a, ls[2]) : json({ error: 'No agent with that number.' }, 404);
     }
     const smp = p.match(/^\/api\/agents\/(\d{1,9})\/sample$/);
     if (smp) {

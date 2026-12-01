@@ -285,7 +285,7 @@ export async function getAgent(env, a) {
   // When the live version was saved, for an agent that has been changed.
   if ((a.rev || 1) > 1) a.revised_at = (await env.DB.prepare('SELECT created_at FROM revisions WHERE agent_id = ? AND rev = ?').bind(a.id, a.rev).first().catch(() => null))?.created_at || null;
   const runs =(await env.DB.prepare("SELECT id, payer, paid, cost, status, pay_tx, charge_tx, created_at FROM runs WHERE agent_id = ? AND status IN ('ran', 'billed', 'unpaid') ORDER BY created_at DESC LIMIT 20").bind(a.id).all()).results;
-  const lessons = (await lessonsOf(env, a.id)).map((l) => ({ text: l.text, run: l.run_id, at: l.created_at }));
+  const lessons = (await lessonsOf(env, a.id)).map((l) => ({ id: l.id, text: l.text, run: l.run_id, at: l.created_at }));
   return json({ agent: { ...view(env, a, true), lessons }, recent: runs, reviews: await latestReviews(env, a.id) }, 200, { 'cache-control': 'private, max-age=15' });
 }
 
