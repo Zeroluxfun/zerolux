@@ -55,7 +55,7 @@
 import { keccak256, concat, getAddress, isAddress, isHex, verifyTypedData, parseSignature, decodeEventLog, parseAbiItem, stringToHex, encodeAbiParameters, toHex } from 'viem';
 import { reader, signer, walletAbi, wallet2Abi, wallet3Abi, factory3Abi, usdgAbi, factoryAbi, factoryOf, operatorAddress, USDG, USDG_DOMAIN, CHAIN_ID, IDENTITY } from './chain.js';
 import { MODELS, json, chat, allow, clientKey, today } from './line.js';
-import { cardPay } from './credits.js';
+import { cardPay, cardRunExists } from './credits.js';
 import { samplePay } from './samples.js';
 import { tapGate, verifiedOnly, onlyAmong, ONLY_NOTE } from './tap-api.js';
 import { MAX_CALLS, callTool, functionName, secretOf, session } from './connect.js';
@@ -66,6 +66,7 @@ import { CODE_DEF, CODE_COST, CODE_RUNS, runCode } from './code.js';
 import { lessonsOf, lessonsNote, reflect, keepLesson } from './learn.js';
 import { takeRateBps, takePart } from './take.js';
 import { skillsNote, skillTool, SKILL_READS } from './skills.js';
+import { threadFor } from './follow.js';
 
 // USDG units, by wallet version. Versions 1 and 2, $0.01: each run costs us two transactions (about $0.011 of gas when
 // measured on mainnet), and that is part of its cost. Version 3, $0.025: its two transactions do more (the whole payment is
@@ -365,6 +366,20 @@ export async function hire(request, env, ctx, agent, given = null) {
   // anything, so the hiring paths can be tested without depending on what a model decides to do.
   const opts = { local, failing: flag === '1' ? 'before' : flag === 'after' ? 'after' : null, failSub: flag === 'sub', crashSub: flag === 'crash', devHire: local ? (request.headers.get('x-dev-hire') || '').split(',').filter(Boolean).slice(0, 4).map(Number) : [] };
 
+  // A follow-up (src/follow.js): the request names an earlier run of this agent and carries the code that came with
+  // its answer. The agent is then shown that exchange before the new request. A free sample is never a follow-up.
+  let noFollow = null;
+  if ((body?.after || body?.follow) && !given && !request.headers.get('x-sample')) {
+    const f = await threadFor(env, agent, body.after, body.follow);
+    if (f.error) noFollow = f.error; else { opts.follows = f.follows; opts.before = f.before; }
+  }
+  // A follow-up that cannot be one is refused before any payment is prepared. The one exception is a request coming
+  // back for a run that already exists: that is never refused for good, so it goes on without the earlier exchange.
+  const refuseFollow = () => json({ error: noFollow + ' Nothing was charged.' }, 400);
+  // (A card request that has already taken its credit is let through as well: it is never left paid for and refused.)
+  const cardBack = noFollow && request.headers.get('x-credits') ? await cardRunExists(request, env, agent, body) : false;
+  if (noFollow && request.headers.get('x-credits') && !cardBack) return refuseFollow();
+
   // Paid from card credit: Zero Lux's own wallet signs the payment, and from here on it is a payment like any other.
   let pay;
   if (given?.pay) pay = given.pay;
@@ -373,6 +388,7 @@ export async function hire(request, env, ctx, agent, given = null) {
   else if (request.headers.get('x-sample')) { const free = await samplePay(request, env, agent, body, input); if (free.reply) return free.reply; pay = free.pay; }
   else pay = readPayment(request, body);
   // With no payment the answer is always the price, so a board or a client can read the terms before sending work.
+  if (!pay && noFollow) return refuseFollow();
   if (!pay && agent.status === 'live' && (await selfRun(env, agent))) return json({ error: SELF_RUN, status: 'self-run' }, 409);
   if (!pay) return agent.status === 'live' ? paymentRequired(env, agent, request.url) : json({ error: 'This agent is off the line.' }, 409);
   if (pay.error) return json({ error: pay.error }, 400);
@@ -390,8 +406,11 @@ export async function hire(request, env, ctx, agent, given = null) {
     if (!(await allow(env, 'resend:' + clientKey(request), 4000))) return json({ error: 'Too many requests. Send the same request again in a minute.', again: true }, 429, { 'retry-after': '60' });
     // The same payment as the one on the row, and the work it bought: the version that was live when it was admitted.
     if (pay.value !== BigInt(existing.paid)) return json({ error: 'The payment does not match the one this run was paid with.' }, 400);
+    // Whether this run is a follow-up, and what the agent is shown, were settled when it was admitted. What the request says now changes neither.
+    opts.follows = existing.follows || undefined; opts.before = existing.follows ? existing.thread || undefined : undefined;
     return resume(env, ctx, agent, await specAt(env, agent, existing.rev), wallet, existing, input, pay, opts);
   }
+  if (noFollow && !cardBack) return refuseFollow();
   // A new payment has to be for the price as it is now. An owner may have changed it since the terms were read.
   if (pay.value !== BigInt(agent.price)) return json({ error: 'The payment must be exactly the price. Nothing was charged: read the price again and sign a new payment.' }, 400);
   if (!(await allow(env, 'pay:' + clientKey(request), 400))) return json({ error: 'Too many new payments from this network today. Nothing was charged.', final: true }, 429);
@@ -482,6 +501,8 @@ export async function hire(request, env, ctx, agent, given = null) {
     return json({ error: 'This agent is busy.' + sorry + ' Try again in a few seconds.', again: true }, 429, AGAIN);
   }
   const run = { id, budget: Number(budget), bucket, created_at: created, from_block: fromBlock };
+  // A follow-up keeps what the agent is to be shown, so a request sent again for this payment gets the same conversation.
+  if (opts.follows) await env.DB.prepare('UPDATE runs SET follows = ?, thread = ? WHERE id = ?').bind(opts.follows, opts.before, id).run();
 
   if (!early) {
     const state = await submit(env, pay, wallet, run, agent.v);
@@ -670,7 +691,7 @@ export async function attemptHere(env, ctx, agent, spec, wallet, id, payer, inpu
   const hire = version >= 3 && held === 1 ? { ctx, agent, wallet, runId: id, failSub: !!opts.failSub, crash: !!opts.crashSub, log: [], ...(await hireable(env, agent, run.may_hire).catch(() => ({ allowed: [], list: [] }))) } : null;
   // What the model may spend is the run's budget less the network charge for this wallet version, less the fee on the price
   // where the agent pays one, and less what earlier tries paid other agents.
-  try { output = await work(env, agent, spec, payer, input, { id, room: run.budget - networkCost(version) - (run.take || 0) - run.spent - run.sub_paid, subAtStart: run.sub_paid, failing: opts.failing, hire, devHire: hire ? opts.devHire : [], pays: version >= 3 && held > 0, deadlineMs: opts.deadlineMs }); } catch {}
+  try { output = await work(env, agent, spec, payer, opts.before ? opts.before + input : input, { id, room: run.budget - networkCost(version) - (run.take || 0) - run.spent - run.sub_paid, subAtStart: run.sub_paid, failing: opts.failing, hire, devHire: hire ? opts.devHire : [], pays: version >= 3 && held > 0, deadlineMs: opts.deadlineMs }); } catch {}
   const dev = opts.local && hire?.log.length ? { dev_hires: hire.log } : {};
   // work() keeps the row's `spent` current as it goes, so this is true even if it died.
   const { spent, sub_paid } = await env.DB.prepare('SELECT spent, sub_paid FROM runs WHERE id = ?').bind(id).first();
@@ -702,7 +723,7 @@ export async function attemptHere(env, ctx, agent, spec, wallet, id, payer, inpu
     return json({ error: 'The agent failed before finishing. You were charged once. Send the same request again with the same payment within 15 minutes and it runs again' + (hire?.allowed.length ? '; you are not charged again. An agent it hired that delivered keeps its pay even if the job fails in the end.' : ' at no cost.'), again: true, run: id, tx: run.pay_tx, ...dev }, 502, AGAIN);
   }
 
-  const done = await env.DB.prepare("UPDATE runs SET status = 'ran', cost = ?, output = ?, finished_at = ?, input_hash = ?, output_hash = ? WHERE id = ? AND attempt = ? AND status = 'running'").bind(cost, output, now(), await digest(input), await digest(output), id, mark).run();
+  const done = await env.DB.prepare("UPDATE runs SET status = 'ran', cost = ?, output = ?, finished_at = ?, input_hash = ?, output_hash = ?, asked = ?, follows = ? WHERE id = ? AND attempt = ? AND status = 'running'").bind(cost, output, now(), await digest(input), await digest(output), input, opts.follows || null, id, mark).run();
   if (!done.meta.changes) return json({ error: 'This run was picked up by another request. Send the same request again in a few seconds.', again: true }, 409, AGAIN);
   await settle(4_000); // the customer does not wait on billing for long; the sweep bills whatever this misses
   return json({ output, run: id, paid: String(run.paid), tx: run.pay_tx, agent: { id: agent.id, name: agent.name }, ...dev }, 200, receipt(run.pay_tx, payer));
@@ -1478,7 +1499,7 @@ export async function sweep(env) {
     env.DB.prepare(`UPDATE runs SET status = 'ran', cost = ${closeCost}, finished_at = ? WHERE status = 'paid' AND spent > 0 AND (attempts >= ? OR paid_at < ?) AND ${OLD}`).bind(now(), MAX_ATTEMPTS, lapsed),
     env.DB.prepare(`UPDATE runs SET status = 'failed' WHERE status = 'paid' AND attempts >= ? AND ${OLD} RETURNING budget, bucket, created_at`).bind(MAX_ATTEMPTS),
     env.DB.prepare(`UPDATE runs SET status = 'forfeit' WHERE status = 'paid' AND paid_at < ? AND ${OLD} RETURNING budget, bucket, created_at`).bind(lapsed),
-    env.DB.prepare('UPDATE runs SET output = NULL WHERE output IS NOT NULL AND finished_at < ?').bind(ago(24 * 3600_000)),
+    env.DB.prepare('UPDATE runs SET output = NULL, asked = NULL, thread = NULL WHERE (output IS NOT NULL OR asked IS NOT NULL OR thread IS NOT NULL) AND finished_at < ?').bind(ago(24 * 3600_000)),
     env.DB.prepare('DELETE FROM images WHERE created_at < ?').bind(ago(IMAGE_KEEP_DAYS * 24 * 3600_000)),
     env.DB.prepare('DELETE FROM limits WHERE day < ?').bind(ago(3 * 24 * 3600_000).slice(0, 10)),
     env.DB.prepare('DELETE FROM drafts WHERE created_at < ? AND spec_hash NOT IN (SELECT spec_hash FROM agents)').bind(ago(7 * 24 * 3600_000)),

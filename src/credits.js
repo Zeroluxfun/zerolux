@@ -248,6 +248,13 @@ export async function cardPay(request, env, agent, body, input) {
     poor: async (value) => json({ error: `Not enough credit: this run costs ${dollars(value)}.`, balance: String(await balanceOf(env, account)), price: String(value), topup: true }, 402),
   });
 }
+// Whether this card request is coming back for a run that was already paid for. Nothing is changed by asking.
+export async function cardRunExists(request, env, agent, body) {
+  const secret = request.headers.get('x-credits') || '', ticket = String(body?.ticket || '');
+  if (!cardOn(env) || !isAccount(secret) || !/^[0-9a-f]{32,64}$/.test(ticket)) return false;
+  const account = await sha(secret), nonce = keccak256(stringToHex(`card|${account}|${agent.id}|${ticket}`));
+  return !!(await env.DB.prepare('SELECT 1 FROM credit_events WHERE id = ? AND account = ?').bind('run:' + keccak256(concat([cardPayer(env).address, nonce])), account).first());
+}
 // One run paid out of a credit account: the visitor's own (a card run) or the agent owner's (a free sample, src/samples.js).
 // `o.seed` names the run, `o.admit` may refuse a new one (it returns a Response, or null to go on), `o.revoke` undoes
 // whatever `admit` counted when the run did not come to exist, and `o.held` / `o.poor` are the refusals for an account

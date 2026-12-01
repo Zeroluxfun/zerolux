@@ -40,9 +40,19 @@ export async function getAgents({ origin = ORIGIN } = {}) {
   return data;
 }
 
+// A follow-up: pass the result of an earlier run of the same agent as `after`, and the agent is shown that exchange
+// before the new request. It costs the agent's price, like any run. An answer can be followed up for a day.
+//   const first = await run(41, 'Audit this vault: 0x...', { signer });
+//   const second = await run(41, 'Now write the fix for finding 2.', { signer, after: first });
+const followFields = (after) => {
+  if (after == null) return {};
+  if (!after.run || !after.follow || !after.follow.token) throw new ZeroLuxError('That result cannot be followed up: it carries no follow-up code. Pass the whole result of the earlier run.', { code: 'no_follow' });
+  return { after: after.run, follow: after.follow.token };
+};
+
 // What a run costs and exactly what to sign, before any money moves.
-export async function getTerms(id, input, { origin = ORIGIN } = {}) {
-  const res = await fetch(`${origin}/a/${agentNumber(id)}/run`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ input }) });
+export async function getTerms(id, input, { origin = ORIGIN, after } = {}) {
+  const res = await fetch(`${origin}/a/${agentNumber(id)}/run`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ input, ...followFields(after) }) });
   const data = await read(res);
   if (res.status !== 402 || !data.sign) throw new ZeroLuxError(data.error || 'This agent is not taking runs right now.', { status: res.status });
   try { const v2 = JSON.parse(atob(res.headers.get('payment-required') || '')); if (Number(v2.x402Version) === 2 && Array.isArray(v2.accepts) && v2.accepts[0]) Object.defineProperty(data, 'v2', { value: v2 }); } catch { /* version 1 terms only */ }
@@ -77,9 +87,9 @@ export function fromAccount(account) {
 
 // Sign the payment for one run. Nothing has moved yet: the money moves when the ticket is first presented (collect).
 // Returns { ticket, terms, from }. Keep the ticket until the run has a final answer: it is the claim on the run.
-export async function pay(id, input, { signer, origin = ORIGIN, limits } = {}) {
+export async function pay(id, input, { signer, origin = ORIGIN, limits, after } = {}) {
   if (!signer) throw new ZeroLuxError('A signer is needed to pay: fromProvider(window.ethereum), or your own.', { code: 'no_signer' });
-  const terms = await getTerms(id, input, { origin }), sign = terms.sign;
+  const terms = await getTerms(id, input, { origin, after }), sign = terms.sign;
   if (limits) await limits.check(agentNumber(id), BigInt(terms.accepts[0].maxAmountRequired)); // refuses before anything is signed
   const from = await signer.address(sign.domain.chainId);
   const nonce = '0x' + [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -91,13 +101,13 @@ export async function pay(id, input, { signer, origin = ORIGIN, limits } = {}) {
   return { ticket, terms, from };
 }
 
-// Present a ticket and wait for the run. Send the same input the ticket was made for. One payment is never charged
+// Present a ticket and wait for the run. Send the same input the ticket was made for (and the same `after`, for a follow-up). One payment is never charged
 // twice: while the reply says "again" the same ticket is sent again. Returns { output, run, paid, tx, agent }.
 // On failure the error says whether the payment is finished (`final`) or the ticket can still be presented (`ticket`).
-export async function collect(id, input, ticket, { origin = ORIGIN, onStatus, maxWaitMs = 300_000 } = {}) {
-  const until = Date.now() + maxWaitMs;
+export async function collect(id, input, ticket, { origin = ORIGIN, onStatus, maxWaitMs = 300_000, after } = {}) {
+  const until = Date.now() + maxWaitMs, body = JSON.stringify({ input, ...followFields(after) });
   for (;;) {
-    const res = await fetch(`${origin}/a/${agentNumber(id)}/run`, { method: 'POST', headers: { 'content-type': 'application/json', 'payment-signature': ticket }, body: JSON.stringify({ input }) });
+    const res = await fetch(`${origin}/a/${agentNumber(id)}/run`, { method: 'POST', headers: { 'content-type': 'application/json', 'payment-signature': ticket }, body });
     const data = await read(res);
     if (res.ok) return data;
     if (!data.again) throw new ZeroLuxError(data.error || 'The run failed.', { status: res.status, final: !!data.final, ...(data.final ? {} : { ticket }) });
@@ -109,12 +119,12 @@ export async function collect(id, input, ticket, { origin = ORIGIN, onStatus, ma
 
 // Pay for one run and wait for its answer. `onTicket` is called with the ticket as soon as it is signed, so it can be
 // kept somewhere that survives a reload.
-export async function run(id, input, { signer, origin = ORIGIN, onStatus, onTicket, maxWaitMs, limits } = {}) {
+export async function run(id, input, { signer, origin = ORIGIN, onStatus, onTicket, maxWaitMs, limits, after } = {}) {
   if (onStatus) onStatus('signing');
-  const { ticket } = await pay(id, input, { signer, origin, limits });
+  const { ticket } = await pay(id, input, { signer, origin, limits, after });
   if (onTicket) onTicket(ticket);
   if (onStatus) onStatus('working');
-  return collect(id, input, ticket, { origin, onStatus, maxWaitMs });
+  return collect(id, input, ticket, { origin, onStatus, maxWaitMs, after });
 }
 
 // ---- paying any x402 link ----
@@ -277,8 +287,8 @@ export function createClient({ signer, policy = {}, origin = ORIGIN, onPayment, 
   return {
     policy: { maxPerCall: perCall, maxPerDay: perDay, allowAgents: allow ? [...allow] : null, allowHosts: hosts ? [...hosts] : null, expiresAt: expires === null ? null : new Date(expires).toISOString() },
     spentToday,
-    getAgents: () => getAgents({ origin }), getAgent: (id) => getAgent(id, { origin }), getTerms: (id, input) => getTerms(id, input, { origin }),
-    pay: (id, input) => pay(id, input, opts()),
+    getAgents: () => getAgents({ origin }), getAgent: (id) => getAgent(id, { origin }), getTerms: (id, input, o) => getTerms(id, input, { origin, ...o }),
+    pay: (id, input, o) => pay(id, input, opts(o)),
     collect: (id, input, ticket, o) => collect(id, input, ticket, { origin, ...o }),
     async run(id, input, o) {
       const result = await run(id, input, opts(o));

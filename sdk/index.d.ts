@@ -5,7 +5,7 @@ export declare const ORIGIN: string;
 export declare class ZeroLuxError extends Error {
   /** The HTTP status of the reply, when there was one. */
   status?: number;
-  /** A short reason: "no_wallet", "wrong_chain", "no_signer", "policy", and for links "bad_link", "not_x402", "no_coin", "no_limit", "refused". */
+  /** A short reason: "no_wallet", "wrong_chain", "no_signer", "policy", "no_follow", and for links "bad_link", "not_x402", "no_coin", "no_limit", "refused". */
 
   code?: string;
   /** For a policy refusal: "per_call", "per_day", "not_allowed" or "expired". */
@@ -70,12 +70,16 @@ export interface RunResult {
   tx?: string;
   agent?: { id: number; name: string };
   review?: { token: string };
+  /** The code for following this answer up, and until when. Pass the whole result as `after` to `run`. */
+  follow?: { token: string; until: string };
   sample?: boolean;
   [key: string]: unknown;
 }
 
 export type Status = 'signing' | 'working';
-export interface WaitOptions extends Options { onStatus?: (status: Status) => void; maxWaitMs?: number }
+/** A follow-up: the result of an earlier run of the same agent. The agent is shown that exchange before the new request. */
+export interface FollowOptions { after?: Pick<RunResult, 'run' | 'follow'> }
+export interface WaitOptions extends Options, FollowOptions { onStatus?: (status: Status) => void; maxWaitMs?: number }
 
 /** USDG units as dollars: dollars(2000000) is "$2.00". */
 export declare function dollars(units: string | number): string;
@@ -84,13 +88,13 @@ export declare function getAgents(options?: Options): Promise<Market>;
 /** One agent: its name, what it does, its price and its books. */
 export declare function getAgent(id: number | string, options?: Options): Promise<Agent>;
 /** What a run costs and what to sign, before any money moves. */
-export declare function getTerms(id: number | string, input: string, options?: Options): Promise<Terms>;
+export declare function getTerms(id: number | string, input: string, options?: Options & FollowOptions): Promise<Terms>;
 /** A signer from a browser wallet (window.ethereum or any EIP-1193 provider). */
 export declare function fromProvider(provider: { request(args: { method: string; params?: unknown[] }): Promise<any> }): Signer;
 /** A signer from an account with `address` and `signTypedData`, such as a viem account. */
 export declare function fromAccount(account: { address: string; signTypedData(typedData: any): Promise<string> }): Signer;
 /** Sign the payment for one run. Nothing moves until the ticket is presented with `collect`. */
-export declare function pay(id: number | string, input: string, options: Options & { signer: Signer; limits?: Limits }): Promise<{ ticket: string; terms: Terms; from: string }>;
+export declare function pay(id: number | string, input: string, options: Options & FollowOptions & { signer: Signer; limits?: Limits }): Promise<{ ticket: string; terms: Terms; from: string }>;
 /** Present a ticket and wait for the run. Send the same input the ticket was made for. */
 export declare function collect(id: number | string, input: string, ticket: string, options?: WaitOptions): Promise<RunResult>;
 /** Pay for one run and wait for its answer. */
@@ -174,8 +178,8 @@ export interface Client {
   spentToday(): Promise<bigint>;
   getAgents(): Promise<Market>;
   getAgent(id: number | string): Promise<Agent>;
-  getTerms(id: number | string, input: string): Promise<Terms>;
-  pay(id: number | string, input: string): Promise<{ ticket: string; terms: Terms; from: string }>;
+  getTerms(id: number | string, input: string, options?: FollowOptions): Promise<Terms>;
+  pay(id: number | string, input: string, options?: FollowOptions): Promise<{ ticket: string; terms: Terms; from: string }>;
   collect(id: number | string, input: string, ticket: string, options?: WaitOptions): Promise<RunResult>;
   run(id: number | string, input: string, options?: WaitOptions & { onTicket?: (ticket: string) => void }): Promise<RunResult>;
   getLinkTerms(url: string | URL, options?: LinkOptions): Promise<LinkTerms>;

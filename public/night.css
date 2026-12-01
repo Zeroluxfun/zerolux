@@ -116,3 +116,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 /* the factory floor fills the screen under the top bar */
 @media (min-width:1081px){.fx{height:calc(100svh - 48px)!important}}
 .tag3.on,.tag3:hover{background:rgba(26,27,25,.96)!important}
+
+/* the note under an answer that says the next request is a reply to it */
+.followbar{display:grid;gap:8px;justify-items:start;border:1px solid var(--line);border-left:2px solid var(--ink);padding:14px 16px;border-radius:var(--r)}
+.followbar[hidden]{display:none}

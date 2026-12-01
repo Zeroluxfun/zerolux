@@ -435,10 +435,20 @@ async function pageAgent() {
   const KEEP = 'zl-ticket-' + id;
   const keep = (v) => { try { v ? sessionStorage.setItem(KEEP, JSON.stringify(v)) : sessionStorage.removeItem(KEEP); } catch {} };
   const kept = () => { try { return JSON.parse(sessionStorage.getItem(KEEP) || 'null'); } catch { return null; } };
-  async function collect(ticket, input) {
+  // Follow-ups: the answer on screen can be replied to. The code that came with it is kept in this tab, and the next
+  // request to this agent carries it, so the agent is shown the earlier exchange before the new request.
+  const FKEY = 'zl-follow-' + id;
+  const thread = () => { try { const t = JSON.parse(sessionStorage.getItem(FKEY) || 'null'); return t && Date.parse(t.until) > Date.now() ? t : null; } catch { return null; } };
+  const followBody = () => { const t = thread(); return t ? { after: t.after, follow: t.follow } : {}; };
+  const payText = () => 'Pay ' + usd(A.price) + (thread() ? ' and reply' : ' and run');
+  const drawFollow = () => { const t = thread(); if ($('#followbar')) $('#followbar').hidden = !t; $('#input').placeholder = t ? 'Reply to the answer: ask for a change, or for the next thing.' : (A.input_hint || 'What should it work on?'); if (!$('#pay').disabled) $('#pay').textContent = payText(); };
+  // After an answer: remember that it can be replied to, and clear the box for the reply.
+  const setThread = (d) => { try { d && d.follow ? sessionStorage.setItem(FKEY, JSON.stringify({ after: d.run, follow: d.follow.token, until: d.follow.until })) : sessionStorage.removeItem(FKEY); } catch {} if (d && d.follow) $('#input').value = ''; drawFollow(); };
+  if ($('#follow-new')) $('#follow-new').addEventListener('click', () => { setThread(null); $('#input').focus(); });
+  async function collect(ticket, input, f = {}) {
     let r;
     for (let tries = 0; tries < 60; tries++) { // up to five minutes
-      r = await api(`/a/${id}/run`, { input }, { 'x-payment': ticket });
+      r = await api(`/a/${id}/run`, { input, ...f }, { 'x-payment': ticket });
       if (r.ok || !r.data.again) break;
       await new Promise((s) => setTimeout(s, 5000));
     }
@@ -450,9 +460,10 @@ async function pageAgent() {
     if (!r.ok) throw new Error(r.data.error || 'The run failed.');
     $('#out').hidden = false; $('#out').replaceChildren(...(await answer(r.data.output)), keepRow(r.data.output, $('#out')));
     $('#rate').replaceChildren(...(await rate(r.data)));
-    $('#receipt').replaceChildren('Paid ' + usd(r.data.paid) + ' · ', tx(r.data.tx)); say('');
+    $('#receipt').replaceChildren('Paid ' + usd(r.data.paid) + ' · ', tx(r.data.tx)); say(''); setThread(r.data);
     setTimeout(load, 9000);
   }
+  drawFollow();
   const waiting = kept();
   if (waiting && Date.now() - waiting.at < 40 * 60_000) { $('#input').value = waiting.input.replace(MARKS, '').trim(); $('#pay').textContent = 'Pick up your paid run'; say('You have a paid run waiting from a moment ago.', 'ok'); } else keep(null);
   // ---- files: read in this browser, sent as text or a small picture, and named in the request by a line each ----
@@ -487,8 +498,9 @@ async function pageAgent() {
     b.disabled = true; say('');
     try {
       const held = kept();
-      if (held && Date.now() - held.at < 40 * 60_000) { b.replaceChildren(el('span', { class: 'spin' }), ' Working…'); await collect(held.ticket, held.input); b.disabled = false; b.textContent = 'Pay ' + usd(A.price) + ' and run'; return; }
-      const need = await api(`/a/${id}/run`, { input });
+      if (held && Date.now() - held.at < 40 * 60_000) { b.replaceChildren(el('span', { class: 'spin' }), ' Working…'); await collect(held.ticket, held.input, held.f || {}); b.disabled = false; b.textContent = payText(); return; }
+      const f = followBody();
+      const need = await api(`/a/${id}/run`, { input, ...f });
       if (need.status !== 402) throw new Error(need.data.error || 'This agent is not taking runs right now.');
       const from = await connect(); const sign = need.data.sign;
       const nonce = '0x' + [...crypto.getRandomValues(new Uint8Array(32))].map((x) => x.toString(16).padStart(2, '0')).join('');
@@ -498,10 +510,10 @@ async function pageAgent() {
       b.replaceChildren(el('span', { class: 'spin' }), ' Working…');
       // One signed payment buys one run. If we are told "again", the same payment is sent again; it is never charged twice.
       const ticket = btoa(JSON.stringify({ x402Version: 1, scheme: 'exact', network: 'eip155:' + cfg.chainId, payload: { authorization: message, signature } }));
-      keep({ ticket, input, at: Date.now() });
-      await collect(ticket, input);
+      keep({ ticket, input, f, at: Date.now() });
+      await collect(ticket, input, f);
     } catch (e2) { say(explain(e2)); }
-    b.disabled = false; b.textContent = 'Pay ' + usd(A.price) + ' and run';
+    b.disabled = false; b.textContent = payText();
   });
 
   // ---- one free run, where the owner offers it: the owner's credit pays, the visitor needs nothing ----
@@ -517,7 +529,7 @@ async function pageAgent() {
         const r = await (await ZL).sample(id, w.input, { origin: location.origin, ticket: w.ticket });
         try { sessionStorage.removeItem(KEEPS); } catch {}
         $('#out').hidden = false; $('#out').replaceChildren(...(await answer(r.output)), keepRow(r.output, $('#out'))); $('#rate').replaceChildren();
-        $('#receipt').replaceChildren('Free sample, paid for by this agent\'s owner · ', tx(r.tx)); say('');
+        $('#receipt').replaceChildren('Free sample, paid for by this agent\'s owner · ', tx(r.tx)); say(''); setThread(r);
         $('#samplebox').hidden = true; setTimeout(load, 9000);
       } catch (x) {
         if (x?.final !== false) { try { sessionStorage.removeItem(KEEPS); } catch {} }
@@ -635,10 +647,10 @@ async function pageAgent() {
       }
     }
     await refresh();
-    async function runCard(ticket, input) {
+    async function runCard(ticket, input, f = {}) {
       let r;
       for (let tries = 0; tries < 60; tries++) {
-        r = await api(`/a/${id}/run`, { input, ticket }, { 'x-credits': code() });
+        r = await api(`/a/${id}/run`, { input, ticket, ...f }, { 'x-credits': code() });
         if (r.ok || !r.data.again) break;
         await new Promise((s) => setTimeout(s, 5000));
       }
@@ -647,7 +659,7 @@ async function pageAgent() {
       if (!r.ok) throw new Error(r.data.error || 'The run failed.');
       $('#out').hidden = false; $('#out').replaceChildren(...(await answer(r.data.output)), keepRow(r.data.output, $('#out')));
       $('#rate').replaceChildren(...(await rate(r.data)));
-      $('#receipt').replaceChildren('Paid ' + usd(r.data.paid) + ' from credit · ', tx(r.data.tx)); say('');
+      $('#receipt').replaceChildren('Paid ' + usd(r.data.paid) + ' from credit · ', tx(r.data.tx)); say(''); setThread(r.data);
       setTimeout(load, 9000);
     }
     go.addEventListener('click', async () => {
@@ -655,7 +667,7 @@ async function pageAgent() {
       if (!waiting && !(bal >= Number(A.price))) { $('#card-packs').hidden = !$('#card-packs').hidden; return; }
       if (!waiting && !input) { $('#input').focus(); say('Write what the agent should work on first.'); return; }
       go.disabled = true; say(''); go.replaceChildren(el('span', { class: 'spin' }), ' Working…');
-      try { const w = waiting || { ticket: rnd(16), input }; ss.set(KEEPC, w); await runCard(w.ticket, w.input); } catch (x) { say(explain(x)); }
+      try { const w = waiting || { ticket: rnd(16), input, f: followBody() }; ss.set(KEEPC, w); await runCard(w.ticket, w.input, w.f || {}); } catch (x) { say(explain(x)); }
       await refresh();
     });
     $('#card-list').addEventListener('click', async (e) => {

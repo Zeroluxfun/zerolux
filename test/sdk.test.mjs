@@ -104,6 +104,20 @@ test('the MCP server lists its tools and says plainly that it cannot pay without
   } finally { child.kill(); }
 });
 
+test('a follow-up carries the earlier run and its code in every request, and needs a result that has one', async () => {
+  const account = privateKeyToAccount(generatePrivateKey()), w = world();
+  try {
+    const first = { run: '0x' + 'a'.repeat(64), follow: { token: 'c'.repeat(40), until: '2030-01-01T00:00:00.000Z' } };
+    await sdk.run(41, 'Now the fix for finding 2.', { signer: sdk.fromAccount(account), origin: 'https://example.test', after: first });
+    assert.equal(w.calls.length, 2);
+    for (const c of w.calls) assert.deepEqual(c.body, { input: 'Now the fix for finding 2.', after: first.run, follow: first.follow.token });
+    await sdk.run(41, 'On its own.', { signer: sdk.fromAccount(account), origin: 'https://example.test' });
+    assert.deepEqual(w.calls.at(-1).body, { input: 'On its own.' });
+    await assert.rejects(sdk.run(41, 'x', { signer: sdk.fromAccount(account), origin: 'https://example.test', after: { run: first.run } }), (e) => e.code === 'no_follow');
+    assert.equal(w.calls.length, 4); // nothing was asked or signed for the refused one
+  } finally { w.done(); }
+});
+
 // ---- paying any x402 link ----
 const TRANSFER = [{ name: 'from', type: 'address' }, { name: 'to', type: 'address' }, { name: 'value', type: 'uint256' }, { name: 'validAfter', type: 'uint256' }, { name: 'validBefore', type: 'uint256' }, { name: 'nonce', type: 'bytes32' }];
 const RH_USDG = '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168', BASE_USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', TXH = '0x' + 'cd'.repeat(32);

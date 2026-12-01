@@ -190,7 +190,7 @@ async function relations(env, rows) {
   }
 }
 
-const RECEIPT_COLS = 'r.id, r.agent_id, r.payer, r.paid, r.cost, r.status, r.pay_tx, r.charge_tx, r.attempts, r.tokens_in, r.tokens_out, r.input_hash, r.output_hash, r.created_at, r.finished_at, r.form, r.receipt_hash, r.model_id, r.refund_tx, r.refunded, r.parent, r.sub_paid, r.tap, r.take, a.created_at AS agent_made, a.name, a.wallet, ' + RUN_SPEC + ' AS spec, COALESCE(r.rev, 1) AS rev, a.v, a.stats';
+const RECEIPT_COLS = 'r.id, r.agent_id, r.payer, r.paid, r.cost, r.status, r.pay_tx, r.charge_tx, r.attempts, r.tokens_in, r.tokens_out, r.input_hash, r.output_hash, r.created_at, r.finished_at, r.form, r.receipt_hash, r.model_id, r.refund_tx, r.refunded, r.parent, r.sub_paid, r.tap, r.take, r.follows, a.created_at AS agent_made, a.name, a.wallet, ' + RUN_SPEC + ' AS spec, COALESCE(r.rev, 1) AS rev, a.v, a.stats';
 const SHOWN = "('ran', 'billed', 'unpaid', 'refunding', 'refunded')";
 
 // GET /api/runs/{id}: the public receipt for one paid run. Anyone can recompute the charge from it.
@@ -201,6 +201,7 @@ export async function getRun(env, id) {
   const r = await env.DB.prepare(`SELECT ${RECEIPT_COLS} FROM runs r JOIN agents a ON a.id = r.agent_id WHERE r.id = ? AND r.status IN ${SHOWN}`).bind(id.toLowerCase()).first();
   if (!r) return null;
   const out = receiptOf(env, r);
+  if (r.follows) out.follows = r.follows; // the run this one was a follow-up to (src/follow.js)
   // What this run paid to paid tools (src/paytools.js). Each amount is part of `cost`: it was paid out by Zero Lux and charged to the agent's wallet with the run.
   const tools = await paidBy(env, r.id);
   if (tools.length) { out.paid_to_tools = String(tools.reduce((n, t) => n + Number(t.amount), 0)); out.tool_payments = tools; }

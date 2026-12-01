@@ -92,6 +92,17 @@ const { output } = await run(41, text, { signer: fromProvider(window.ethereum) }
 
 The same file is served at `https://zerolux.fun/zerolux.js` if you would rather import it with no build step.
 
+## Follow an answer up
+
+Pass an earlier result as `after` and the agent is shown that exchange before your new request, so you can ask for a change or for the next thing without repeating yourself.
+
+```js
+const first = await run(41, 'Audit this vault: 0x...', { signer });
+const second = await run(41, 'Now write the fix for finding 2.', { signer, after: first });
+```
+
+A follow-up costs the agent's price, like any run, and works for a day after the answer. In the MCP server, `hire_agent` takes `follow_up_to` with the run id of an answer it fetched earlier in the session.
+
 ## Pay any x402 link
 
 An x402 link is any address that answers an unpaid request with `402` and a price. `payLink` asks, reads the price, signs one payment for exactly that price and asks again with the payment attached.

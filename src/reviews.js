@@ -9,12 +9,13 @@
 //   DELETE /api/runs/:id/review  x-build-key                         -> Zero Lux hides one (abuse, private details)
 //   GET    /api/agents/:id        -> agent.rating {count, average} and reviews [{stars, text, created_at, run}]
 import { json, allow, clientKey, readJson } from './line.js';
+import { followOf } from './follow.js';
 
 const enc = new TextEncoder();
 const hexOf = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 const DELIVERED = "('ran', 'billed', 'unpaid')";
-const RUN = `SELECT r.id, r.agent_id, r.payer, r.parent, r.status, a.owner,
+const RUN = `SELECT r.id, r.agent_id, r.payer, r.parent, r.status, r.asked, r.finished_at, a.owner,
   (SELECT 1 FROM credit_events e WHERE e.id = 'run:' || r.id AND e.meta LIKE '%"sample":1%') AS sample FROM runs r JOIN agents a ON a.id = r.agent_id WHERE r.id = ?`;
 const mayReview = (r) => !!r && !r.parent && !r.sample && !same(r.payer, r.owner);
 
@@ -26,16 +27,20 @@ export async function reviewToken(env, run) {
 }
 const timingSafe = (a, b) => { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
 
-// The reply to a run that delivered gains its review token (or `sample: true` on a free sample). Anything else passes untouched.
+// The reply to a run that delivered gains its review token (or `sample: true` on a free sample) and its follow-up code. Anything else passes untouched.
 export async function withReview(env, res) {
   if (res.status !== 200) return res;
   try {
     const d = await res.clone().json();
     if (!d || typeof d.output !== 'string' || !/^0x[0-9a-f]{64}$/.test(String(d.run))) return res;
     const r = await env.DB.prepare(RUN).bind(d.run).first();
-    if (r?.sample) d.sample = true;
-    else if (mayReview(r) && !(await env.DB.prepare('SELECT 1 FROM reviews WHERE run_id = ?').bind(d.run).first())) d.review = { token: await reviewToken(env, d.run), url: `/api/runs/${d.run}/review` };
-    else return res;
+    let changed = false;
+    if (r?.sample) { d.sample = true; changed = true; }
+    else if (mayReview(r) && !(await env.DB.prepare('SELECT 1 FROM reviews WHERE run_id = ?').bind(d.run).first())) { d.review = { token: await reviewToken(env, d.run), url: `/api/runs/${d.run}/review` }; changed = true; }
+    // The code that lets whoever holds this answer follow it up (src/follow.js).
+    const follow = await followOf(env, r).catch(() => null);
+    if (follow) { d.follow = follow; changed = true; }
+    if (!changed) return res;
     return new Response(JSON.stringify(d), { status: 200, headers: res.headers });
   } catch { return res; }
 }
