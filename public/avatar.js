@@ -2,11 +2,9 @@
 // agent gets its own and it is the same everywhere. No two numbers give the same plate: the palette, the core's shape,
 // the ring segments, the satellites and the checksum all come from a hash of the number.
 (() => {
+  // Every plate is the same black sheet with off-white lines. What changes between agents is one accent colour.
   const PAL = [ // [background from, background to, line, accent, accent 2]
-    ['#0B1030', '#1B2A7A', '#9FB4FF', '#FFB000', '#FF4B1F'], ['#F4EFE3', '#E7DFCC', '#0B0B14', '#FF4B1F', '#C2185B'], ['#06261F', '#0E5A45', '#9BF0CF', '#D7FF5A', '#19B8A6'],
-    ['#2A0B2E', '#6B1A5E', '#FFB3E6', '#FF5FA2', '#FFB000'], ['#101216', '#2B2F38', '#C9CED8', '#FF7A1F', '#FFD27A'], ['#EAF4F2', '#CFE6E1', '#0C3B3A', '#0E8F86', '#FF4B1F'],
-    ['#0A2A6B', '#1F5BFF', '#D6E4FF', '#FFFFFF', '#7BE0FF'], ['#3A0A0A', '#8E1B1B', '#FFC9B8', '#FFB000', '#FFE9A8'], ['#EFE7FF', '#D8C8FF', '#24104F', '#6C5CE7', '#FF4B1F'],
-    ['#07161F', '#0F3A52', '#8FD8FF', '#3CF0C5', '#FFB000'], ['#FFF3D6', '#FFD98A', '#3A2200', '#C2185B', '#0B0B14'], ['#16101F', '#3B2A6B', '#CDBBFF', '#7BE0FF', '#FF5FA2'],
+    ['#0A0B0A', '#171817', '#D8D5CC', '#FFB000', '#FFD27A'], ['#0A0B0A', '#171817', '#D8D5CC', '#FF4B1F', '#FF8A5C'], ['#0A0B0A', '#171817', '#D8D5CC', '#3CF0C5', '#9BF0CF'], ['#0A0B0A', '#171817', '#D8D5CC', '#FF5FA2', '#FFB3E6'], ['#0A0B0A', '#171817', '#D8D5CC', '#F1EFE8', '#FFFFFF'], ['#0A0B0A', '#171817', '#D8D5CC', '#7BE0FF', '#D6F4FF'], ['#0A0B0A', '#171817', '#D8D5CC', '#5B8CFF', '#A9C2FF'], ['#0A0B0A', '#171817', '#D8D5CC', '#E9C46A', '#FFE9A8'], ['#0A0B0A', '#171817', '#D8D5CC', '#9B7BFF', '#CDBBFF'], ['#0A0B0A', '#171817', '#D8D5CC', '#D7FF5A', '#F0FFB0'], ['#0A0B0A', '#171817', '#D8D5CC', '#FF7A59', '#FFC2B0'], ['#0A0B0A', '#171817', '#D8D5CC', '#E0448F', '#FF9CCB'],
   ];
   const cache = new Map();
   const rng = (seed) => { let a = (seed * 2654435761) >>> 0; return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
@@ -18,7 +16,7 @@
     const R = rng(Number(id) + 1), [b0, b1, line, hot, hot2] = PAL[(Number(id) * 7 + 3) % PAL.length], sides = 3 + Math.floor(R() * 6), rot = R() * 360, tag = 'ZL-' + String(id).padStart(3, '0');
     const sum = Math.floor(R() * 0xffffff).toString(16).toUpperCase().padStart(6, '0');
     let o = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><defs><linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + b0 + '"/><stop offset="1" stop-color="' + b1 + '"/></linearGradient>'
-      + '<radialGradient id="g"><stop offset="0" stop-color="' + hot + '" stop-opacity=".55"/><stop offset="1" stop-color="' + hot + '" stop-opacity="0"/></radialGradient>'
+      + '<radialGradient id="g"><stop offset="0" stop-color="' + hot + '" stop-opacity=".2"/><stop offset="1" stop-color="' + hot + '" stop-opacity="0"/></radialGradient>'
       + '<linearGradient id="c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + hot + '"/><stop offset="1" stop-color="' + hot2 + '"/></linearGradient>'
       + '<pattern id="d" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="10" cy="10" r="1" fill="' + line + '" opacity=".22"/></pattern></defs>'
       + '<rect width="400" height="400" fill="url(#b)"/><rect width="400" height="400" fill="url(#d)"/><circle cx="200" cy="200" r="150" fill="url(#g)"/>';

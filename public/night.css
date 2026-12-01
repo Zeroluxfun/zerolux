@@ -1,0 +1,114 @@
+/* The night sheet for every page after the home page: the same near-black page, single off-white ink, hairlines and
+   square corners, with a rail down the side and a slim bar across the top on wide screens. Loaded last. */
+:root{--ink:#F1EFE8;--bg:#0C0D0C;--card:#111211;--soft:#B4B1A7;--hair:#1F201E;--cold:#111211;--dim:#7F7C73;--mute:#7F7C73;--line:#2A2B28;--violet:#9B7BFF;--white-hot:#FF7A4D;--ok:#7BD88F;--r:3px;--pane:#111211}
+html{background:var(--bg);color-scheme:dark}
+body{background:var(--bg)!important;color:var(--ink);font-weight:400}
+.lux-sky{display:none}
+::selection{background:#F1EFE8;color:#0C0D0C}
+
+/* type */
+h1,h2{font-weight:460!important;letter-spacing:-.03em}
+h3,h4,b,strong,th{font-weight:520}
+.lbl{color:var(--dim)}
+.heat{background:none!important;-webkit-text-fill-color:currentColor;color:var(--ink)!important}
+
+/* surfaces: one hairline, no lift, no glass */
+html .glass,html .shop,html .float.a,html .job,html .mcard,html .lux-glass,html .four a:not(.d1):not(.d2),html .box,html .panel,html .luxgrid>div,html .ca,html .can{
+  background:var(--pane)!important;border:1px solid var(--line)!important;border-radius:var(--r)!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html .mcard:hover{box-shadow:none!important;border-color:#4A4B47!important}
+textarea,input[type=text],input[type=number],input[type=password],input[type=email],input[type=url],input[type=search],select{background:#141514!important;color:var(--ink);border-color:var(--line)!important;border-radius:var(--r)!important}
+textarea::placeholder,input::placeholder{color:var(--dim)}
+textarea:focus,input:focus,select:focus{border-color:#F1EFE8!important}
+select option{background:#141514;color:var(--ink)}
+.station,.chip,.mpick,.ledger div,.out,pre,code.block{background:#141514;border-color:var(--line);border-radius:var(--r)!important;color:var(--ink)}
+.mpick.on{background:#1B1C1A;border-color:var(--ink);box-shadow:none}
+.station.on{background:var(--ink);color:#0C0D0C;box-shadow:none}
+.pface,.face{border-radius:var(--r)!important;border-color:var(--line)}
+.more div,.menu div{background:#141514;border:1px solid var(--line);box-shadow:none;border-radius:var(--r)}
+.more div a:hover,.menu div a:hover,.menu div a[aria-current]{background:#1B1C1A}
+.menu summary{background:var(--pane);border-color:var(--line)}
+.dark,.float.b{background:var(--pane)!important;border:1px solid var(--line);box-shadow:none!important;border-radius:var(--r)!important}
+.dark::before,.four a.d1::before,.four a.d2::before{display:none}
+hr{border-color:var(--line)}
+table,th,td{border-color:var(--line)!important}
+
+/* actions */
+.pill{background:var(--ink);color:#0C0D0C;border-color:var(--ink);border-radius:var(--r)!important;font:600 13px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.07em;text-transform:uppercase;padding:14px 18px;box-shadow:none!important}
+.pill:hover{background:#fff;box-shadow:none!important}
+.pill.sm{padding:10px 13px;font-size:12px}
+.pill.quiet{background:transparent;color:var(--ink);border-color:#3A3B37}
+.pill.quiet:hover{background:#1B1C1A}
+.pill.hot{background:var(--ink)!important;color:#0C0D0C!important;border-color:var(--ink)!important}
+.pill.hot::after,.job .pill::after{display:none}
+.pill:disabled{background:#2A2B28!important;border-color:#2A2B28!important;color:#7F7C73!important}
+.pill .spin{border-color:rgba(12,13,12,.25);border-top-color:#0C0D0C}
+a.u{color:var(--ink);text-decoration:underline;text-underline-offset:4px;text-decoration-color:#5A5B56}
+
+/* the header that stays on small screens */
+html .nav{background:rgba(12,13,12,.9)!important;border-bottom:1px solid var(--line)!important}
+html .nav .wrap{border-radius:var(--r)!important;box-shadow:none!important;background:transparent!important;border:0!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.nav a,.nav summary{color:var(--soft)}.nav a:hover,.nav .brand{color:var(--ink)}
+.nav .pill{color:#0C0D0C!important}
+.brand img{filter:none}
+.foot,footer{border-color:var(--line)}
+
+/* the token strip: a plain strip on small screens, the top bar on wide ones */
+.chainbar{background:#080908;color:#F1EFE8;border-bottom:1px solid var(--line);font:500 12.5px/1 "JetBrains Mono",ui-monospace,monospace}
+.chainbar .wrap{display:flex;align-items:center;gap:10px 22px;min-height:38px;padding:6px var(--edge);width:100%;max-width:none;margin:0}
+.chainbar b{font-weight:700}.chainbar code{font:inherit;color:rgba(241,239,232,.86);letter-spacing:.02em}
+.chainbar button,.chainbar a.go{font:inherit;color:#F1EFE8;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:2px;padding:5px 11px;cursor:pointer}
+.chainbar button:hover,.chainbar a.go:hover{background:rgba(255,255,255,.16)}
+.chainbar .sp{flex:1}
+.chainbar .net{display:inline-flex;align-items:center;gap:8px;color:rgba(241,239,232,.7)}
+.chainbar .net i{width:7px;height:7px;border-radius:50%;background:#7BD88F}.chainbar .net.off i{background:#8A8578}
+.shell,.rail{display:none}
+@media (max-width:760px){.chainbar .long,.chainbar .net{display:none}}
+@media (min-width:1081px){
+  body{padding:48px 0 0 78px}
+  html .nav{display:none}
+  .chainbar{position:fixed;inset:0 0 auto 0;z-index:40;height:48px}
+  .chainbar .wrap{min-height:48px;padding:0 14px 0 0;flex-wrap:nowrap;gap:0 16px}
+  .shell{display:inline-flex}
+  .chainbar .brand{order:-3;width:78px;justify-content:center;gap:0;font-size:0;border-right:1px solid var(--line);align-self:stretch;align-items:center}
+  .chainbar .brand img{filter:none;width:24px;height:24px}
+  .chainbar .crumb{order:-2;gap:8px;align-items:center;color:var(--dim);font:500 13px/1 Archivo,system-ui,sans-serif}
+  .chainbar .crumb i{font-style:normal;opacity:.5}.chainbar .crumb b{color:var(--ink);font-weight:500}
+  .chainbar .sp{order:-1}
+  .chainbar .new{align-items:center;height:32px;padding:0 14px;background:var(--ink);color:#0C0D0C;font:600 12px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;border-radius:2px}
+  .chainbar .new:hover{background:#fff}
+  .rail{display:flex;flex-direction:column;justify-content:space-between;position:fixed;left:0;top:48px;bottom:0;width:78px;z-index:30;background:#080908;border-right:1px solid var(--line);padding:10px 0 14px;overflow-y:auto}
+  .rail nav{display:grid;gap:2px}
+  .rail a{display:grid;justify-items:center;gap:6px;padding:11px 4px;color:var(--dim);font:500 11px/1 Archivo,system-ui,sans-serif;letter-spacing:.01em;border-left:2px solid transparent;transition:color .15s,background .15s}
+  .rail a:hover{color:var(--ink);background:#111211}
+  .rail a[aria-current]{color:var(--ink);border-left-color:var(--ink)}
+  .rail svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linejoin:round;stroke-linecap:round}
+  .rail .foot{color:#7BD88F;border-top:0}
+  .lux-bar{left:78px;top:48px;z-index:41}
+  [id]{scroll-margin-top:72px}
+}
+
+/* every page's own controls and tiles, in the same ink */
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]){background:#141514!important;color:var(--ink);border-color:var(--line)!important;border-radius:var(--r)!important}
+button:not(.seal){border-radius:var(--r)!important}
+.more5,.fl button{background:transparent!important;border-color:var(--line)!important;color:var(--soft)!important}
+.fl button[aria-pressed=true]{background:var(--ink)!important;border-color:var(--ink)!important;color:#0C0D0C!important}
+.dtiles div,.pay .out,.tiles>div,.kpi,.stat{background:#141514!important;border-color:var(--line)!important;border-radius:var(--r)!important}
+.plate{border-radius:var(--r)!important}
+h1{font-size:clamp(30px,3.5vw,54px)!important;line-height:1.04!important}
+h2{font-size:clamp(22px,2.1vw,32px)}
+h3,h4,.mcard b,.mcard h3{font-weight:540!important;letter-spacing:-.01em}
+main p a:not(.pill),main li a:not(.pill),main td a:not(.pill),main dd a:not(.pill){color:var(--ink);text-decoration:underline;text-underline-offset:4px;text-decoration-color:#5A5B56}
+main p a:not(.pill):hover,main li a:not(.pill):hover{text-decoration-color:var(--ink)}
+[class*="live"],.tagl{border-radius:2px}
+
+/* agent pictures: black plates, so nothing light flashes while a picture is drawn */
+.plate{background:#0B0C0B!important}
+.plate .no{background:rgba(12,13,12,.72)!important;color:var(--ink)!important;border:1px solid var(--line);border-radius:2px!important;box-shadow:none!important}
+.plate .chip{background:var(--ink)!important;color:#0C0D0C!important;border-radius:2px!important;box-shadow:none!important}
+.seal{background:rgba(12,13,12,.8)!important;border:1px solid var(--line)!important;box-shadow:none!important}
+.earning .plate{box-shadow:none!important}
+.mcard:hover .plate .bot{transform:none}
+
+/* the details sheet and any dialog: the same black sheet as the page */
+#sheet,dialog{background:#101110!important;color:var(--ink);border:1px solid var(--line)!important;box-shadow:none!important}
+dialog::backdrop{background:rgba(0,0,0,.6)}

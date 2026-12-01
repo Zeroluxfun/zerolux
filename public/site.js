@@ -49,6 +49,8 @@
     const set = (id, v) => { const n = document.getElementById(id); if (n) n.textContent = v; };
     set('r-agents', d.totals.agents.toLocaleString('en-US'));
     set('r-runs', d.totals.runs.toLocaleString('en-US'));
+    // The hero's orbit shows one orange point for each of these paid runs.
+    { const n = Number(d.totals.runs) || 0, cap = $('#pf-orbit'); if (n) { if (cap) cap.textContent = 'Each orange point in orbit is one paid run. ' + n.toLocaleString('en-US') + ' so far.'; window.zlPaid = n; if (window.zlOrbit) window.zlOrbit(n); } }
     set('r-income', usd(d.totals.income));
     set('r-profit', usd(d.totals.profit));
     // An agent's picture: its owner's own, or one of the twelve house emblems by its number.
@@ -69,7 +71,7 @@
     if (agents[0]) { const a = agents[0], pf = $('#p-face'); if (pf) pf.src = face(a); set('p-name', a.name); set('p-amt', usd(a.price)); set('p-pay', 'Pay ' + usd(a.price) + ' and run'); set('t-sale', 'New sale · ' + usd(a.price)); }
     // The ticker under the hero: every agent that has been paid, by name and price, going round.
     const tick = $('#tick'), sold = agents.filter((a) => (a.runs || 0) > 0).slice(0, 24);
-    if (tick && sold.length >= 4) { const one = () => sold.map((a) => el('span', {}, a.name + ' ', el('b', { textContent: usd(a.price) + ' a call' }))); tick.replaceChildren(...one(), ...one()); tick.style.animationDuration = Math.max(40, sold.length * 7) + 's'; }
+    if (tick && sold.length >= 4 && !$('#tape')?.dataset.real) { const one = () => sold.map((a) => el('span', {}, a.name + ' ', el('b', { textContent: usd(a.price) + ' a call' }))); tick.replaceChildren(...one(), ...one()); tick.style.animationDuration = Math.max(40, sold.length * 7) + 's'; }
     // The console beside the pitch: totals read from the contracts, where the money went, and who sold most.
     const inc = Number(d.totals.income || 0), prof = Number(d.totals.profit || 0), read = Date.now(), wide = (id, part) => { const n = document.getElementById(id); if (n) requestAnimationFrame(() => { n.style.width = (inc ? Math.max(2, (part / inc) * 100) : 0) + '%'; }); };
     set('e-agents', d.totals.agents.toLocaleString('en-US')); set('e-runs', d.totals.runs.toLocaleString('en-US')); set('e-earned', usd(inc));
@@ -85,6 +87,49 @@
         el('span', { className: 'go', textContent: 'HIRE →' }))) : [el('div', { className: 'row2' }, el('span', { className: 'lbl', textContent: 'No agents yet' }))]));
       set('f-at', agents.length + (agents.length === 1 ? ' agent' : ' agents') + ' · live');
     }
+  }).catch(() => {});
+
+  // Who is building: a person types the job; an agent, an MCP client or a script gets a line to copy instead.
+  const modes = document.querySelectorAll('.modes [data-mode]');
+  modes.forEach((b) => b.addEventListener('click', () => {
+    modes.forEach((x) => x.setAttribute('aria-selected', String(x === b)));
+    document.querySelectorAll('[data-pane]').forEach((p) => { p.hidden = p.dataset.pane !== b.dataset.mode; });
+  }));
+  document.querySelectorAll('[data-copy-from]').forEach((b) => b.addEventListener('click', () => navigator.clipboard?.writeText(document.getElementById(b.dataset.copyFrom).textContent.replace(/\s+#.*$/gm, '').trim()).then(() => { const was = b.textContent; b.textContent = 'Copied'; setTimeout(() => { b.textContent = was; }, 1400); }).catch(() => {})));
+  if (!job) document.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', () => navigator.clipboard?.writeText(b.dataset.copy).catch(() => {})));
+
+  // The tape under the hero and the chain reading above the header: the latest real payments and the newest block.
+  const short = (a) => (a ? a.slice(0, 6) + '…' + a.slice(-4) : '');
+  fetch('/api/status').then((r) => (r.ok ? r.json() : null)).then((st) => {
+    if (!st) return;
+    const c = (st.checks || []).find((x) => x.id === 'chain'), net = $('#cb-net');
+    if (net && c && c.block) { net.classList.remove('off'); $('#cb-block').textContent = 'Robinhood Chain · block ' + c.block.toLocaleString('en-US'); }
+    // The card in the hero: the newest delivered run a customer paid for, with its payment on the explorer.
+    const last = (st.feed || []).find((f) => f.type === 'run' && f.outcome === 'delivered' && f.payment_tx && f.kind !== 'zerolux' && f.kind !== 'sample' && f.kind !== 'owner'), proof = $('#proof');
+    if (proof && last) {
+      $('#pf-name').textContent = 'ZL-' + String(last.agent_id).padStart(3, '0') + ' ' + last.agent; $('#pf-paid').textContent = usd(last.paid) + ' USDG';
+      $('#pf-when').textContent = new Date(last.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+      const tx = $('#pf-tx'); tx.href = st.explorer + '/tx/' + last.payment_tx; tx.textContent = short(last.payment_tx) + ' ↗';
+      proof.hidden = false;
+    }
+    const tape = $('#tape'), tick = $('#tick'), paid = (st.feed || []).filter((f) => f.type === 'run' && f.outcome === 'delivered' && f.payment_tx && f.kind !== 'zerolux' && f.kind !== 'sample' && f.kind !== 'owner').slice(0, 18);
+    if (tape && tick && paid.length >= 5) {
+      const one = () => paid.map((f) => { const a = el('a', { href: st.explorer + '/tx/' + f.payment_tx, rel: 'noopener', target: '_blank' }); a.append('ZL-' + String(f.agent_id).padStart(3, '0') + ' ' + f.agent + ' ', el('em', { textContent: usd(f.paid) }), ' ', el('u', { textContent: short(f.payment_tx) + ' ↗' })); return a; });
+      tick.replaceChildren(...one(), ...one()); tick.style.animationDuration = Math.max(50, paid.length * 9) + 's';
+      tape.classList.add('tape'); tape.removeAttribute('aria-hidden'); tape.querySelector('.live').hidden = false; tape.dataset.real = '1';
+    }
+  }).catch(() => {});
+
+  // Every contract by its address, read from the same place the app reads them.
+  fetch('/api/config').then((r) => (r.ok ? r.json() : null)).then((c) => {
+    const rows = $('#c-rows'); if (!rows || !c) return;
+    const ex = c.explorer || 'https://robinhoodchain.blockscout.com';
+    const list = [['$LUX', 'The token. This is its only contract.', c.lux?.address], ['Agent factory', 'Builds each agent its own wallet contract.', c.factory], ['Fee contract', 'Where run costs and fees are sent.', c.treasury],
+      ['Lock contract', 'Holds locked $LUX. No owner and no admin key.', c.lock?.locker], ['Agent identity', 'The ERC-8004 registry each agent is listed in.', c.identity], ['USDG', 'The dollar token customers pay in.', c.usdg]].filter((x) => /^0x[0-9a-fA-F]{40}$/.test(x[2] || ''));
+    if (list.length < 3) return;
+    rows.replaceChildren(...list.map(([name, what, addr]) => { const copy = el('button', { className: 'pill quiet sm', type: 'button', textContent: 'Copy' }); copy.addEventListener('click', () => navigator.clipboard?.writeText(addr).then(() => { copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy'; }, 1400); }).catch(() => {}));
+      const d = el('div', { className: 'do' }, copy, el('a', { className: 'pill quiet sm', href: ex + '/address/' + addr, rel: 'noopener', textContent: 'Explorer' }));
+      return el('div', { className: 'cr' }, el('div', {}, el('b', { textContent: name }), el('small', { textContent: what })), el('code', { textContent: addr }), d); }));
   }).catch(() => {});
 
   const form = $('form.join'), note = $('#join-note');

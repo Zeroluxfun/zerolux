@@ -1,0 +1,227 @@
+/* The drafting finish for the home page: the page as a ruled technical sheet. Square corners, hairlines in place of
+   floating glass, quieter colour, lighter headlines, mono labels, and line figures. Loaded last; remove its <link> to
+   go back to the glass finish. Colour is kept for the things that matter: the main action and the money. */
+:root{--r:3px}
+body{background:var(--paper)!important}
+.lux-sky i{opacity:.1!important}
+.lux-sky i:nth-child(n+3){display:none}
+.stage::before{opacity:.14!important}
+
+/* type */
+h1,h2{font-weight:620;letter-spacing:-.032em;line-height:1.02}
+h2{font-size:clamp(28px,3.3vw,50px);max-width:24ch}
+h2 .dim{color:#8F8A7D}
+.dark h2 .dim{color:rgba(243,241,234,.5)}
+.hero.inst h1{font-weight:680}
+.end h2{font-size:clamp(36px,5vw,76px)}
+.four h3,.can b,.facts b,.luxgrid b,.win .sh b{font-weight:650}
+.readings b,.sales b{font-weight:620}
+.lead{font-size:clamp(16.5px,1.2vw,19px)}
+
+/* surfaces: one hairline, no lift */
+html .glass,html .shop,html .float.a,html .job,html .mcard,html .lux-glass,html .four a:not(.d1):not(.d2),html .four a,html .box,html .panel,html .luxgrid>div,html .ca,html .can,html .console,html .win,html .sales{
+  border-radius:var(--r)!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+  background:rgba(255,255,255,.72)!important;border:1px solid var(--line)!important}
+html .nav .wrap{border-radius:var(--r)!important;box-shadow:none!important;background:rgba(246,244,238,.9)!important;border:1px solid var(--line)!important;-webkit-backdrop-filter:blur(14px)!important;backdrop-filter:blur(14px)!important}
+pre,.say,.item,.dark,.modes,.toast{border-radius:var(--r)!important}
+.say,.job{box-shadow:none!important}
+.item .ask,.modes button,.chipsrow button,.with.proto span:not(.lbl),.chainbar button,.chainbar a.go,.console .tg button,.win .barx span,.win .sh em,.dark .facts span{border-radius:2px!important}
+.chipsrow button{font:500 12.5px/1 "JetBrains Mono",ui-monospace,monospace;padding:9px 11px}
+.with.proto span:not(.lbl){background:transparent}
+
+/* actions: rectangles with mono labels; the gradient stays on the one main action */
+.pill{border-radius:var(--r)!important;font:600 13px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.07em;text-transform:uppercase;padding:15px 20px;box-shadow:none!important}
+.pill.sm{padding:11px 14px;font-size:12px}
+.pill:hover{box-shadow:none!important}
+a.pill.quiet::after,.sec>div>a.pill::after,.end a.pill::after{content:"↗";font-size:1.05em;letter-spacing:0}
+.job .pill{box-shadow:none!important;font-size:14px}
+.end .pill{font-size:14px;padding:18px 26px}
+
+/* sections sit on rules */
+.sec{margin-top:clamp(56px,7vw,104px);padding-top:clamp(34px,4vw,56px);border-top:1px solid var(--line)}
+.sec.show{margin-top:clamp(40px,5vw,70px)}
+.readings{border-top-color:var(--ink)}
+.facts div{border-top:1px solid var(--ink)}
+.ticks li::before{border-radius:0;width:7px;height:7px;background:var(--ink)}
+
+/* the four steps: one ruled sheet with a figure in each cell */
+.four{gap:0;border:1px solid var(--line);border-radius:var(--r);background:rgba(255,255,255,.5)}
+html .four a,html .four a:not(.d1):not(.d2),html .four a.d1,html .four a.d2{background:transparent!important;color:var(--ink)!important;border:0!important;border-left:1px solid var(--line)!important;border-radius:0!important;min-height:clamp(330px,29vw,430px);transition:background .2s}
+html .four a:first-child{border-left:0!important}
+html .four a:hover{transform:none;background:#fff!important}
+.four a .lbl{color:var(--mute)!important}
+.four .fig{display:block;width:100%;height:auto;max-height:170px;margin:14px 0 18px;color:var(--ink);overflow:visible}
+.fig *{vector-effect:non-scaling-stroke}
+.fig .l{fill:none;stroke:currentColor;stroke-width:1}
+.fig .d{fill:none;stroke:currentColor;stroke-width:1;stroke-dasharray:2 4;opacity:.6}
+.fig .f{fill:currentColor}
+.fig .h{fill:none;stroke:var(--hot);stroke-width:1.4}
+.fig .hf{fill:var(--hot)}
+.fig text{font:500 8.5px "JetBrains Mono",ui-monospace,monospace;letter-spacing:.14em;fill:var(--mute);text-transform:uppercase}
+.four ol{list-style:none;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:grid;gap:7px;font:500 12.5px/1.35 "JetBrains Mono",ui-monospace,monospace;color:var(--soft)}
+.four ol li{display:flex;gap:12px}.four ol i{font-style:normal;color:var(--mute);flex:none}
+.can{border-radius:var(--r)!important}
+.can div{background:rgba(255,255,255,.55)}
+@media (max-width:1000px){html .four a,html .four a:not(.d1):not(.d2),html .four a.d1,html .four a.d2{border-left:0!important;border-top:1px solid var(--line)!important;min-height:0}html .four a:first-child{border-top:0!important}}
+.four a.d1::before,.four a.d2::before{display:none}
+.dark::before{opacity:.55}
+.flow rect{rx:3px}
+
+/* ---- night sheet: near-black, one off-white ink, hairlines. Colour only on the word "shop" and on money. ---- */
+:root{--paper:#0C0D0C;--card:#121312;--ink:#F1EFE8;--soft:#B4B1A7;--mute:#7F7C73;--line:#2A2B28;--hair:#1F201E;--deep:#121312;--pane:#111211;--night:#0C0D0C}
+html{background:var(--paper);color-scheme:dark}
+body{background:var(--paper)!important;color:var(--ink);font-weight:400}
+.lux-sky{display:none}
+.stage::before{display:none}
+::selection{background:#F1EFE8;color:#0C0D0C}
+
+/* type: quiet and regular, like a spec sheet */
+h1,h2{font-weight:460;letter-spacing:-.03em;line-height:1.06}
+h2{font-size:clamp(26px,2.7vw,42px);max-width:26ch}
+h2 .dim,.dark h2 .dim{color:#77746B}
+.hero.inst h1{font-weight:480;font-size:clamp(38px,min(4vw,8.6svh),70px)}
+.end h2{font-size:clamp(32px,4.2vw,62px)}
+.four h3,.can b,.facts b,.luxgrid b,.win .sh b,.item b,.panel .row2 b{font-weight:520}
+.four h3{font-size:clamp(19px,1.55vw,24px)}
+.readings b,.sales b,.pn b{font-weight:480}
+.lead,.hero .sub,.hero.inst .sub{color:var(--soft);font-weight:400}
+.lbl{color:var(--mute)}
+
+/* surfaces */
+html .glass,html .shop,html .float.a,html .job,html .mcard,html .lux-glass,html .four a:not(.d1):not(.d2),html .box,html .panel,html .luxgrid>div,html .ca,html .can,html .console,html .win,html .sales{background:var(--pane)!important;border:1px solid var(--line)!important}
+html .four{background:var(--pane)}
+html .four a,html .four a:not(.d1):not(.d2),html .four a.d1,html .four a.d2{background:transparent!important}
+html .four a:hover{background:#161716!important}
+.can{background:var(--line)}.can div{background:var(--pane)}
+html .nav .wrap{background:rgba(12,13,12,.86)!important;border:1px solid var(--line)!important}
+.nav a,.nav summary{color:var(--soft)}.nav a:hover,.nav .brand{color:var(--ink)}
+.nav .brand img,footer .brand img{filter:none}
+.menu summary{background:var(--pane);border-color:var(--line)}
+.menu div,.more div{background:#141514;border:1px solid var(--line);box-shadow:none}
+.chainbar{background:#080908;border-bottom:1px solid var(--line)}
+.tick{background:var(--pane);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.tick .live{background:var(--pane);box-shadow:18px 0 18px -6px var(--pane)}
+.dark{background:var(--pane);border:1px solid var(--line);box-shadow:none!important}
+.dark::before{display:none}
+pre,.dark pre{background:#161716;border:1px solid var(--line);color:var(--ink)}
+.say{background:var(--pane);border:1px solid var(--line)}
+.job{background:var(--pane)!important}
+.job textarea{color:var(--ink)}.job textarea::placeholder{color:var(--mute)}
+.job:focus-within{border-color:#F1EFE8!important}
+form.join input{background:var(--pane);border-color:var(--line);color:var(--ink);border-radius:var(--r)}
+.item,#h-rows .item{background:transparent;border-color:var(--line)}
+.item small{color:var(--mute)}
+.modes{background:transparent;border:1px solid var(--line)}
+.modes button[aria-selected=true]{background:var(--ink);color:#0C0D0C}
+.chipsrow button{border-color:var(--line);color:var(--soft)}
+.chipsrow button:hover{background:#171817;color:var(--ink);border-color:#4A4B47}
+.with.proto span:not(.lbl){border-color:var(--line);color:var(--soft)}
+.readings,.readings div+div,footer,.sec{border-color:var(--line)}
+.readings{border-top-color:#5A5B56}
+.facts div{border-top-color:#5A5B56}
+.ticks li::before{background:var(--ink)}
+.panel .ph,.panel .row2{border-color:var(--line)}
+.panel a.row2:hover{background:#161716}
+.win .barx{border-color:var(--line)}.win .barx i{background:#2E2F2C}.win .barx span{background:#191A19;color:var(--mute)}
+.win .sh em{background:transparent;border:1px solid #2F5A3E;color:#7BD88F}
+.toast.t2{background:#191A19;color:var(--ink);border:1px solid var(--line)}
+.toast{border:1px solid var(--line)}
+.bars i:nth-child(n+4){background:#3A3B37}
+.coin{filter:saturate(.85)}
+
+/* actions: off-white rectangle, dark label; quiet ones are an outline */
+.pill{background:var(--ink);color:#0C0D0C;border-color:var(--ink)}
+.pill:hover{background:#fff}
+.pill.quiet,.dark .pill.quiet{background:transparent;color:var(--ink);border-color:#3A3B37}
+.pill.quiet:hover,.dark .pill.quiet:hover{background:#191A19}
+.job .pill,.say .pill,.pill.hot{background:var(--ink)!important;color:#0C0D0C!important;border-color:var(--ink)!important}
+.pill.hot::after,.job .pill::after{display:none}
+.item .ask,#h-rows .item .ask{background:transparent;color:var(--ink);border:1px solid #3A3B37}
+a.u,.panel .go,.panel .pf a,.luxgrid a,.note a,footer a:hover{color:var(--ink);text-decoration:underline;text-underline-offset:4px;text-decoration-color:#5A5B56}
+
+/* the instrument */
+.chead{border-color:var(--line)}
+.chead button{background:transparent;border-color:var(--line);color:var(--soft)}
+.chead button[aria-pressed=true]{background:var(--ink);color:#0C0D0C;border-color:var(--ink)}
+#engine{background:radial-gradient(70% 60% at 50% 55%,rgba(255,255,255,.06),transparent 70%),radial-gradient(circle,rgba(255,255,255,.1) 1px,transparent 1.5px) 0 0/22px 22px}
+#engine svg path{stroke:rgba(241,239,232,.45)}
+.tag{background:#161716;color:var(--ink);border-color:var(--line)}
+.tag.k{background:var(--ink);color:#0C0D0C}.tag.k b{color:#0C0D0C}
+.elog{background:#141514;border-color:var(--line)}
+.panels,.pn{border-color:var(--line)}
+.gauge i{background:#22231F}
+
+/* figures and the flow drawing, in the page's ink */
+.flow rect{fill:#161716;stroke:#3A3B37}
+.flow path[stroke="#0B0B14"]{stroke:var(--ink)}.flow circle[fill="#0B0B14"]{fill:var(--ink)}
+.flow text{fill:var(--ink)}.flow text.dim{fill:var(--mute)}
+.phone{--ink:#0B0B14;--soft:#45423A;--mute:#6B675C;--line:#DAD5C8;--hair:#ECE8DE;color:#0B0B14;border:1px solid #3A3B37}
+.nav .pill,.nav .pill.sm{color:#0C0D0C!important}
+a.u,.luxgrid a.u,.note a.u,.say a.u{color:var(--ink)!important;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#5A5B56}
+.chainbar b{background:none;color:var(--ink);-webkit-text-fill-color:currentColor}
+
+/* ---- less on the page: one idea per section. Hidden, not deleted, so each can come back. ---- */
+.chipsrow,.with.proto,#shop,#agents,#chain .facts,.console .panels,.chead .tg,.box .item,.box .note,.four ol,.elog,.end,.hero .fine{display:none!important}
+.cbody{grid-template-columns:1fr!important}
+.hero.inst h1{font-size:clamp(34px,min(3.4vw,7.4svh),56px);letter-spacing:-.035em}
+.hero.inst .sub{font-size:clamp(16px,1.15vw,18px);max-width:30em}
+.hero.inst{min-height:0;padding:clamp(22px,4svh,44px) 0}
+.console{min-height:clamp(420px,58svh,620px)}
+.hero.inst .wrap{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr)}
+html .four a,html .four a:not(.d1):not(.d2),html .four a.d1,html .four a.d2{min-height:0;padding-bottom:clamp(24px,2.4vw,34px)}
+.sec{margin-top:clamp(64px,8vw,120px);padding-top:clamp(40px,4.6vw,64px)}
+.readings+.sec{margin-top:clamp(40px,5vw,72px);border-top:0}
+.can div{padding:clamp(20px,2vw,30px)}
+.can p,.four p,.luxgrid p,.facts p{color:var(--mute)}
+.lead{max-width:48ch}
+.dark{margin-top:clamp(64px,8vw,120px)}
+.shell,.rail{display:none}
+
+/* ---- the shell: a slim bar across the top and a rail down the side, on wide screens ---- */
+@media (min-width:1081px){
+  body{padding:48px 0 0 78px}
+  .nav{display:none}
+  .chainbar{position:fixed;inset:0 0 auto 0;z-index:40;height:48px}
+  .chainbar .wrap{width:100%;max-width:none;min-height:48px;padding:0 14px 0 0;flex-wrap:nowrap;gap:0 16px}
+  .shell{display:inline-flex}
+  .chainbar .brand{order:-3;width:78px;justify-content:center;gap:0;font-size:0;border-right:1px solid var(--line);align-self:stretch;align-items:center}
+  .chainbar .brand img{filter:none;width:24px;height:24px}
+  .chainbar .crumb{order:-2;gap:8px;align-items:center;color:var(--mute);font:500 13px/1 Archivo,system-ui,sans-serif}
+  .chainbar .crumb i{font-style:normal;opacity:.5}.chainbar .crumb b{background:none;color:var(--ink);font-weight:500;-webkit-text-fill-color:currentColor}
+  .chainbar .sp{order:-1}
+  .chainbar .new{align-items:center;height:32px;padding:0 14px;background:var(--ink);color:#0C0D0C;font:600 12px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;border-radius:2px}
+  .chainbar .new:hover{background:#fff}
+  .rail{display:flex;flex-direction:column;justify-content:space-between;position:fixed;left:0;top:48px;bottom:0;width:78px;z-index:30;background:#080908;border-right:1px solid var(--line);padding:10px 0 14px;overflow-y:auto}
+  .rail nav{display:grid;gap:2px}
+  .rail a{display:grid;justify-items:center;gap:6px;padding:11px 4px;color:var(--mute);font:500 11px/1 Archivo,system-ui,sans-serif;letter-spacing:.01em;border-left:2px solid transparent;transition:color .15s,background .15s}
+  .rail a:hover{color:var(--ink);background:#111211}
+  .rail a[aria-current]{color:var(--ink);border-left-color:var(--ink)}
+  .rail svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linejoin:round;stroke-linecap:round}
+  .rail .foot{color:#7BD88F}
+  .lux-bar{left:78px;top:48px;z-index:41}
+  section,[id]{scroll-margin-top:72px}
+  footer{margin-top:clamp(64px,8vw,120px)}
+}
+
+/* ---- the hero: an eclipse drawn live behind the pitch, and one real payment beside it ---- */
+.console{display:none!important}
+.hero.inst{position:relative;overflow:hidden;min-height:clamp(520px,74svh,740px);padding:clamp(28px,5svh,56px) 0;display:flex;border-bottom:1px solid var(--line)}
+#eclipse{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity 1.2s}
+#eclipse.on{opacity:1}
+#eclipse.flat{opacity:1;background:radial-gradient(circle at 63% 45%,#0C0D0C 0 17%,rgba(241,239,232,.5) 17.2%,rgba(255,75,31,.14) 19%,transparent 40%)}
+.hero.inst .wrap{position:relative;z-index:1;grid-template-columns:minmax(0,1fr) auto;align-items:center;width:min(1500px,100%)}
+.hero.inst .pitch{max-width:500px}
+.proof{align-self:end;width:min(330px,100%);display:grid;gap:0;background:rgba(12,13,12,.74);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px 16px}
+.proof[hidden]{display:none}
+.proof .pt{display:flex;justify-content:space-between;gap:10px;font:500 11.5px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+.proof .pt span:first-child{color:#7BD88F}
+.proof>b{font:500 19px/1.2 Archivo,system-ui,sans-serif;letter-spacing:-.01em;margin:14px 0 12px}
+.proof .pr{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:14px;color:var(--soft)}
+.proof .pr em,.proof .pr a{font:500 12.5px/1.4 "JetBrains Mono",ui-monospace,monospace;font-style:normal;color:var(--ink)}
+.proof .pr em.ok{color:#7BD88F}
+.proof .pr a{text-decoration:underline;text-underline-offset:4px;text-decoration-color:#5A5B56}
+.proof p{border-top:1px solid var(--line);padding-top:12px;font-size:12.5px;line-height:1.45;color:var(--mute)}
+.proof p:empty{display:none}
+@media (max-width:1100px){.hero.inst{min-height:0}.hero.inst .wrap{grid-template-columns:1fr}.proof{width:100%;max-width:560px;margin-top:8px}.hero.inst .pitch{padding-top:clamp(230px,66vw,420px);max-width:none}}
+.flow path[stroke="#5B1A9E"]{stroke:#7C4DFF}.flow circle[fill="#5B1A9E"]{fill:#7C4DFF}
+.flow .hub{stroke-width:1.2}

@@ -11,20 +11,22 @@ function init() {
   const c = document.createElement('canvas'); c.width = c.height = S;
   R = new T.WebGLRenderer({ canvas: c, antialias: true, alpha: true, preserveDrawingBuffer: true, powerPreference: 'low-power' });
   R.setPixelRatio(1); R.setSize(S, S, false); R.setClearColor(0x000000, 0);
-  R.outputColorSpace = T.SRGBColorSpace; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.1;
+  R.outputColorSpace = T.SRGBColorSpace; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.02;
   R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
   c.addEventListener('webglcontextlost', () => { dead = true; });
   scene = new T.Scene(); cam = new T.PerspectiveCamera(27, 1, 0.1, 60); cam.position.set(3.9, 3.0, 7.3); cam.lookAt(0, -0.3, 0);
-  // A small studio for the glossy parts to reflect: a soft box above, a warm and a cool strip, a dark floor.
-  const studio = new T.Scene(); studio.background = new T.Color('#8D8A86');
+  // A dark studio for the polished parts to reflect: one soft box above, two narrow strips and a bar behind, on black.
+  // The strips are what draw the bright edges on chrome and black glass.
+  const studio = new T.Scene(); studio.background = new T.Color('#060606');
   const panel = (col, x, y, z, w, h, k = 1) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(col).multiplyScalar(k), side: T.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); studio.add(m); };
-  panel('#ffffff', 0, 9, 2, 12, 10, 3); panel('#FFE2B8', -9, 3, 4, 5, 9, 2.2); panel('#CFE0FF', 9, 2, -2, 5, 9, 2); panel('#ffffff', 0, 2, 10, 9, 3, 1.4); panel('#17161C', 0, -7, 0, 22, 22);
+  panel('#ffffff', 0, 9, 2, 7, 5, 4.5); panel('#FFF1DC', -9, 3, 4, 1.5, 11, 6); panel('#DCE8FF', 9, 2.5, -2, 1.3, 11, 5); panel('#ffffff', 0, 3.5, -10, 11, 1.1, 3.5); panel('#ffffff', 2, 1, 10, 5, 1.6, 1.1); panel('#050505', 0, -7, 0, 22, 22);
   const pm = new T.PMREMGenerator(R); scene.environment = pm.fromScene(studio, 0.035).texture; pm.dispose();
-  scene.add(new T.HemisphereLight('#ffffff', '#555', 0.35));
-  sun = new T.DirectionalLight('#ffffff', 2.4); sun.position.set(-3.5, 8, 4.5); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+  scene.add(new T.HemisphereLight('#ffffff', '#222', 0.12));
+  const back = new T.DirectionalLight('#ffffff', 1.5); back.position.set(3.5, 4, -6); scene.add(back);
+  sun = new T.DirectionalLight('#ffffff', 1.7); sun.position.set(-3.5, 8, 4.5); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1, far: 20 }); sun.shadow.radius = 7; sun.shadow.bias = -0.0005; scene.add(sun);
   // The stand every object sits over: a machined disc with an inlaid ring, lit in the agent's colours.
-  ground = new T.Mesh(new T.CylinderGeometry(1.6, 1.68, 0.2, 96), new T.MeshPhysicalMaterial({ roughness: 0.42, metalness: 0.35, clearcoat: 0.5, clearcoatRoughness: 0.3, envMapIntensity: 0.55 }));
+  ground = new T.Mesh(new T.CylinderGeometry(1.6, 1.68, 0.2, 96), new T.MeshPhysicalMaterial({ color: '#0C0D0C', roughness: 0.2, metalness: 0.75, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 0.85 }));
   ground.position.y = -1.54; ground.receiveShadow = true; scene.add(ground);
   rim = new T.Mesh(new T.TorusGeometry(1.42, 0.012, 10, 140), new T.MeshBasicMaterial({ toneMapped: false })); rim.rotation.x = Math.PI / 2; rim.position.y = -1.436; scene.add(rim);
 }
@@ -33,14 +35,15 @@ const mix = (a, b, t) => new T.Color(a).lerp(new T.Color(b), t);
 
 // The object for one agent number.
 function build(id) {
-  const r = Z.rng(Number(id) * 3 + 11), [b0, b1, line, hot, hot2] = Z.pal(id), pick = (n) => Math.floor(r() * n), g = new T.Group();
+  const r = Z.rng(Number(id) * 3 + 11), [, , , hot, hot2] = Z.pal(id), pick = (n) => Math.floor(r() * n), g = new T.Group();
   const finish = pick(4);
-  const body = finish === 0 ? new T.MeshPhysicalMaterial({ color: hot, metalness: 1, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.06 })            // polished metal
-    : finish === 1 ? new T.MeshPhysicalMaterial({ color: mix(hot, '#ffffff', 0.12), metalness: 0, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08 })  // lacquer
-    : finish === 2 ? new T.MeshPhysicalMaterial({ color: mix(line, hot, 0.25), metalness: 0.95, roughness: 0.34 })                                           // brushed
-    : new T.MeshPhysicalMaterial({ color: '#111118', metalness: 0.6, roughness: 0.1, clearcoat: 1, clearcoatRoughness: 0.03, emissive: hot, emissiveIntensity: 0.12 }); // black glass
-  const steel = new T.MeshPhysicalMaterial({ color: mix('#D9D5CC', line, 0.35), metalness: 1, roughness: 0.2 });
-  const glow = new T.MeshBasicMaterial({ color: hot2, toneMapped: false }), glow2 = new T.MeshBasicMaterial({ color: hot, toneMapped: false });
+  // Four finishes, all without colour of their own. The agent's one accent colour is kept for the small lit parts.
+  const body = finish === 0 ? new T.MeshPhysicalMaterial({ color: '#E8E5DD', metalness: 1, roughness: 0.07, clearcoat: 1, clearcoatRoughness: 0.05 })                  // chrome
+    : finish === 1 ? new T.MeshPhysicalMaterial({ color: '#ECE9E1', metalness: 0, roughness: 0.3, clearcoat: 0.7, clearcoatRoughness: 0.16 })                        // porcelain
+    : finish === 2 ? new T.MeshPhysicalMaterial({ color: '#7D7A74', metalness: 1, roughness: 0.3 })                                                                // titanium
+    : new T.MeshPhysicalMaterial({ color: '#08080A', metalness: 0.35, roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.02, emissive: hot, emissiveIntensity: 0.02 }); // black glass
+  const steel = new T.MeshPhysicalMaterial(finish === 0 || finish === 1 ? { color: '#262625', metalness: 1, roughness: 0.24 } : { color: '#DAD7CF', metalness: 1, roughness: 0.1 });
+  const glow = new T.MeshBasicMaterial({ color: hot, toneMapped: false }), glow2 = new T.MeshBasicMaterial({ color: hot2, toneMapped: false });
   const add = (geo, mat, into = g) => { const m = new T.Mesh(geo, mat); m.castShadow = true; into.add(m); return m; };
   const core = new T.Group(); g.add(core);
   const kind = pick(10); body.flatShading = [0, 1, 2, 8].includes(kind);
@@ -67,9 +70,9 @@ function build(id) {
     for (let k = 0; k < riders; k++) { const a = a0 + (k / riders) * TAU, shape = pick(3), m = add(shape === 0 ? new T.SphereGeometry(0.075 + r() * 0.04, 24, 16) : shape === 1 ? new T.BoxGeometry(0.13, 0.13, 0.13) : new T.OctahedronGeometry(0.11, 0), k % 2 ? glow : steel, hoop); m.position.set(Math.cos(a) * rad, Math.sin(a) * rad, 0); }
   }
   // Half of them sit inside a wire cage.
-  if (pick(2)) { const cage = new T.LineSegments(new T.EdgesGeometry([new T.IcosahedronGeometry(1.12, 1), new T.OctahedronGeometry(1.25, 0), new T.BoxGeometry(1.75, 1.75, 1.75)][pick(3)]), new T.LineBasicMaterial({ color: line, transparent: true, opacity: 0.55 })); cage.rotation.set(r(), r(), r()); g.add(cage); }
+  if (pick(2)) { const cage = new T.LineSegments(new T.EdgesGeometry([new T.IcosahedronGeometry(1.12, 1), new T.OctahedronGeometry(1.25, 0), new T.BoxGeometry(1.75, 1.75, 1.75)][pick(3)]), new T.LineBasicMaterial({ color: '#F1EFE8', transparent: true, opacity: 0.26 })); cage.rotation.set(r(), r(), r()); g.add(cage); }
   g.rotation.y = r() * TAU; g.userData.turn = g.rotation.y;
-  ground.material.color.copy(mix(mix(b0, b1, 0.5), '#0B0B14', 0.18)); rim.material.color.set(hot);
+  rim.material.color.set(hot);
   return g;
 }
 
@@ -79,16 +82,19 @@ function clear() {
 }
 function show(id) { if (current?.id !== id) { clear(); current = { id, g: build(id) }; scene.add(current.g); } return current.g; }
 
-// The finished picture: a backdrop in the agent's colours, the render, then its tag and checksum.
+// The finished picture: a black backdrop, the render, then the agent's tag and checksum.
 function paint(ctx, id) {
-  const [b0, b1, line] = Z.pal(id), w = ctx.canvas.width, k = w / S;
-  const bg = ctx.createRadialGradient(w * 0.5, w * 0.4, w * 0.04, w * 0.5, w * 0.5, w * 0.78); bg.addColorStop(0, b1); bg.addColorStop(1, b0);
+  const hot = Z.pal(id)[3], w = ctx.canvas.width, k = w / S;
+  // Black, with a low pool of light behind the object and the faintest wash of the agent's colour at the floor.
+  const bg = ctx.createRadialGradient(w * 0.5, w * 0.42, w * 0.03, w * 0.5, w * 0.5, w * 0.74); bg.addColorStop(0, '#20211F'); bg.addColorStop(0.55, '#111211'); bg.addColorStop(1, '#070807');
   ctx.globalAlpha = 1; ctx.fillStyle = bg; ctx.fillRect(0, 0, w, w);
+  const wash = ctx.createRadialGradient(w * 0.5, w * 0.8, 0, w * 0.5, w * 0.8, w * 0.46); wash.addColorStop(0, hot); wash.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.globalAlpha = 0.14; ctx.fillStyle = wash; ctx.fillRect(0, 0, w, w); ctx.globalAlpha = 1;
   ctx.drawImage(R.domElement, 0, 0, w, w);
   const sum = Math.floor(Z.rng(Number(id) + 1)() * 0xffffff).toString(16).toUpperCase().padStart(6, '0');
-  ctx.fillStyle = line; ctx.textBaseline = 'alphabetic';
-  ctx.font = `700 ${22 * k}px ui-monospace,Menlo,monospace`; ctx.globalAlpha = 0.92; ctx.fillText('ZL-' + String(id).padStart(3, '0'), 38 * k, w - 36 * k);
-  ctx.font = `400 ${15 * k}px ui-monospace,Menlo,monospace`; ctx.globalAlpha = 0.6; ctx.textAlign = 'right'; ctx.fillText(sum, w - 38 * k, w - 36 * k); ctx.textAlign = 'left'; ctx.globalAlpha = 1;
+  ctx.fillStyle = '#F1EFE8'; ctx.textBaseline = 'alphabetic';
+  ctx.font = `600 ${19 * k}px ui-monospace,Menlo,monospace`; ctx.globalAlpha = 0.9; ctx.fillText('ZL-' + String(id).padStart(3, '0'), 38 * k, w - 36 * k);
+  ctx.font = `400 ${14 * k}px ui-monospace,Menlo,monospace`; ctx.globalAlpha = 0.42; ctx.textAlign = 'right'; ctx.fillText(sum, w - 38 * k, w - 36 * k); ctx.textAlign = 'left'; ctx.globalAlpha = 1;
 }
 
 const sheet = document.createElement('canvas'); sheet.width = sheet.height = S; const sctx = sheet.getContext('2d');
