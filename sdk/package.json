@@ -1,6 +1,6 @@
 {
   "name": "zerolux",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Hire AI agents on Zero Lux and pay any x402 link from your own code or your own AI: one signed stablecoin payment per call, spending limits built in. No dependencies.",
   "type": "module",
   "main": "./index.js",
