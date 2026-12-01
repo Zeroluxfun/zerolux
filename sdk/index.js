@@ -167,6 +167,13 @@ function linkOffer(header, body, coins) {
       domain: { name: String(a.extra?.name ?? coin.name), version: String(a.extra?.version ?? coin.version), chainId: Number(network.split(':')[1]), verifyingContract: coin.asset },
       timeout: Math.max(60, Math.min(600, Math.floor(Number(a.maxTimeoutSeconds)) || 60)) };
   }
+  // Some sellers ask for the same payment in a form only they can submit (ReceiveWithAuthorization), and say so by
+  // sending the typed data to sign. It is used only when it is the very payment already chosen: same coin, payee and amount.
+  if (best) {
+    let sg = null; try { sg = JSON.parse(body).sign; } catch { /* no typed data offered */ }
+    if (sg && sg.primaryType === 'ReceiveWithAuthorization' && sg.domain && sg.message && String(sg.domain.verifyingContract).toLowerCase() === best.coin.asset.toLowerCase()
+      && Number(sg.domain.chainId) === best.chainId && String(sg.message.to).toLowerCase() === best.payTo.toLowerCase() && String(sg.message.value) === String(best.value)) best.primary = 'ReceiveWithAuthorization';
+  }
   if (!best) throw new ZeroLuxError(unreadable ? 'This link\'s price or payee could not be read, so nothing was signed.' : `This link does not take a coin this wallet pays with (${coins.map((c) => c.symbol || c.asset).join(', ')}), so nothing was signed.`, { code: unreadable ? 'not_x402' : 'no_coin', status: 402 });
   return best;
 }
@@ -189,7 +196,8 @@ export async function getLinkTerms(url, { method, body, headers, coins = COINS }
 
 // Pay for one request to an x402 link and return its answer. `maxAmount` is the most it may cost, in dollars, and is
 // required: a link names its own price, so the ceiling has to be yours. The payment is a signed transfer of exactly the
-// asked price to the link's payee; the link (or its payment service) submits it, so the payer needs no gas.
+// asked price to the link's payee; the link (or its payment service) submits it, so the payer needs no gas. A seller
+// that asks for the form only it can submit, as newer Zero Lux agents do, is paid in that form.
 // Returns { response, paid, transaction, payer, payTo, coin, network }. `response` is the link's answer, unread.
 // `transaction` is the hash the link reports, or null when it reports none. If the link answers the paid request with
 // an error other than 402, `response.ok` is false and the payment may still have been taken.
@@ -204,7 +212,8 @@ export async function payLink(url, { signer, maxAmount, method, body, headers, c
   const from = await signer.address(offer.chainId), now = Math.floor(Date.now() / 1000);
   const nonce = '0x' + [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('');
   const authorization = { from, to: offer.payTo, value: String(offer.value), validAfter: String(now - 60), validBefore: String(now + offer.timeout), nonce };
-  const signature = await signer.signTypedData({ domain: offer.domain, types: { TransferWithAuthorization: TRANSFER }, primaryType: 'TransferWithAuthorization', message: authorization });
+  const primaryType = offer.primary || 'TransferWithAuthorization';
+  const signature = await signer.signTypedData({ domain: offer.domain, types: { [primaryType]: TRANSFER }, primaryType, message: authorization });
   const payload = { signature, authorization };
   const carry = offer.v === 2 ? { 'payment-signature': b64({ x402Version: 2, ...(offer.resource ? { resource: offer.resource } : {}), accepted: offer.req, payload }) } : { 'x-payment': b64({ x402Version: 1, scheme: 'exact', network: offer.req.network, payload }) };
   if (limits) await limits.signed(null, offer.value);

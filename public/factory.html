@@ -12,10 +12,10 @@
 <style>
 body{overflow:hidden}
 /* the factory floor keeps its night: a dark stage under the light header */
-.fx{position:relative;height:calc(100svh - 73px);overflow:hidden;color:#F3F1EA;--paper:#F3F1EA;--ink:#F3F1EA;--dim:rgba(243,241,234,.62);--line:rgba(255,255,255,.14);--white-hot:#FFF3C4;background:radial-gradient(900px 520px at 85% 0,rgba(255,75,31,.28),transparent 70%),radial-gradient(900px 600px at 0 100%,rgba(194,24,91,.26),transparent 70%),#07041C}
+.fx{position:relative;height:calc(100svh - 73px);overflow:hidden;color:#F3F1EA;--paper:#F3F1EA;--ink:#F3F1EA;--dim:rgba(243,241,234,.62);--line:rgba(255,255,255,.14);--white-hot:#FFF3C4;background:radial-gradient(900px 520px at 85% 0,rgba(255,120,60,.10),transparent 70%),#0C0D0C}
 #scene{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
 #tags,#floats{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.tag3{position:absolute;left:0;top:0;pointer-events:auto;display:grid;gap:1px;padding:4px 9px;border:1px solid var(--line);background:rgba(7,3,28,.86);border-radius:8px;white-space:nowrap;text-align:center;transition:border-color .2s,background .2s;will-change:transform}
+.tag3{position:absolute;left:0;top:0;pointer-events:auto;display:grid;gap:1px;padding:4px 9px;border:1px solid var(--line);background:rgba(12,13,12,.88);border-radius:2px;white-space:nowrap;text-align:center;transition:border-color .2s,background .2s;will-change:transform}
 .tag3 b{font-size:13px;font-weight:650;letter-spacing:-.01em}
 .tag3 span{display:none;font-family:"JetBrains Mono",monospace;font-size:10.5px;letter-spacing:.04em;color:var(--dim);text-transform:uppercase}
 .tag3.idle{opacity:.78}
@@ -23,14 +23,14 @@ body{overflow:hidden}
 .tag3.boss{border-color:var(--hot)}
 .tag3.on span,.tag3:hover span,.tag3:not(.idle) span{display:block}
 .tag3.on,.tag3:hover{border-color:var(--hot);background:rgba(40,10,20,.95);opacity:1;z-index:3}
-.float{position:absolute;left:0;top:0;font-weight:800;font-size:22px;color:var(--white-hot);text-shadow:0 2px 0 #05021A;will-change:transform}
+.float{position:absolute;left:0;top:0;font-weight:800;font-size:22px;color:var(--white-hot);text-shadow:0 2px 0 #0C0D0C;will-change:transform}
 .hud{position:absolute;z-index:4;display:grid;gap:12px;pointer-events:none}
 .hud>*{pointer-events:auto}
 .hud.tl{left:var(--edge);top:18px;max-width:430px}
 .hud.tr{right:var(--edge);top:18px;width:min(330px,34vw)}
 .hud.bl{left:var(--edge);bottom:16px;max-width:520px}
 .hud h1{font-size:clamp(26px,3.4vw,52px);text-transform:none;font-weight:800;letter-spacing:-.035em;line-height:1}
-.panel3{border:1px solid var(--line);background:rgba(5,2,26,.84);border-radius:16px;overflow:hidden}
+.panel3{border:1px solid var(--line);background:rgba(12,13,12,.86);border-radius:3px;overflow:hidden}
 .panel3 .ph{padding:10px 14px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between}
 .ev{display:grid;grid-template-columns:74px minmax(0,1fr);gap:10px;padding:9px 14px;border-bottom:1px solid var(--line);font-size:14px;align-items:baseline}
 .ev:last-child{border-bottom:0}
@@ -97,7 +97,7 @@ a.ev:hover{background:rgba(255,75,31,.1)}
     <p class="note" id="nogl" hidden>This browser cannot draw the 3D floor. <a href="/floor" style="color:#FFB000">See the floor as a list.</a></p>
   </div>
   <div class="hud bl">
-    <div class="key note"><span><i style="background:#FF4B1F"></i>Moving belt: paid for real jobs</span><span><i style="background:#7B3CFF"></i>Standing by: never hired yet</span></div>
+    <div class="key note"><span><i style="background:#FF4B1F"></i>Moving belt: paid for real jobs</span><span><i style="background:#8A877E"></i>Standing by: never hired yet</span></div>
     <p class="note">Drag to move. Scroll to zoom. Click a robot to hire it. <a href="/create" style="color:#FFB000">Build your own and it drops onto this floor.</a></p>
   </div>
 <div class="hud tr">

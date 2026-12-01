@@ -159,6 +159,20 @@ test('payLink pays the older layout too, in USDC on Base, and never a coin off i
   assert.equal(me.signs, 1);
 });
 
+test('payLink signs the form only the seller can submit when the link asks for exactly that payment', async () => {
+  const me = counting(), real = globalThis.fetch, sent = [];
+  const sign = (o = {}) => ({ primaryType: 'ReceiveWithAuthorization', domain: { name: 'Global Dollar', version: '1', chainId: 4663, verifyingContract: RH_USDG }, message: { to: WALLET, value: '30000', validAfter: '0' }, ...o });
+  const serve = (sg) => { globalThis.fetch = async (url, init = {}) => { const h = init.headers || {}; if (h['payment-signature']) { sent.push(dec(h['payment-signature'])); return new Response('ok'); } return Response.json({ x402Version: 1, accepts: [], sign: sg }, { status: 402, headers: { 'payment-required': enc({ x402Version: 2, accepts: [offer()] }) } }); }; };
+  const check = async (type) => { const a = sent.at(-1).payload; return verifyTypedData({ address: me.account.address, domain: { name: 'Global Dollar', version: '1', chainId: 4663, verifyingContract: RH_USDG }, types: { [type]: TRANSFER }, primaryType: type, message: a.authorization, signature: a.signature }); };
+  try {
+    serve(sign()); await sdk.payLink(LINK, { signer: me.signer, maxAmount: 1 }); assert.equal(await check('ReceiveWithAuthorization'), true); assert.equal(await check('TransferWithAuthorization'), false);
+    // Typed data that names another payee, amount or coin is not followed: the standard form is signed for the offer itself.
+    for (const odd of [sign({ message: { to: '0x' + '7'.repeat(40), value: '30000' } }), sign({ message: { to: WALLET, value: '90000' } }), sign({ domain: { name: 'Global Dollar', version: '1', chainId: 4663, verifyingContract: BASE_USDC } }), sign({ primaryType: 'Permit' })]) {
+      serve(odd); await sdk.payLink(LINK, { signer: me.signer, maxAmount: 1 }); assert.equal(await check('TransferWithAuthorization'), true); assert.equal(sent.at(-1).payload.authorization.to, WALLET); assert.equal(sent.at(-1).payload.authorization.value, '30000');
+    }
+  } finally { globalThis.fetch = real; }
+});
+
 test('payLink signs nothing for a free link, a price over the ceiling, or a call with no ceiling', async () => {
   const me = counting();
   let w = shop(null);

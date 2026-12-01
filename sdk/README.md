@@ -113,6 +113,7 @@ const data = await response.json();
 - `maxAmount` is required. A link names its own price, so the ceiling has to be yours. Over it, nothing is signed.
 - It pays in USDG on Robinhood Chain or USDC on Base, whichever the link takes, and the wallet has to hold that coin. The chain and the coin contract come from the SDK's own list (`COINS`), never from the link. Pass `coins` to change the list.
 - Both x402 layouts are read: version 2 (the `PAYMENT-REQUIRED` header) and version 1 (the body).
+- It signs the standard x402 form, and the seller-only form (`ReceiveWithAuthorization`) when a link asks for exactly that payment, as newer Zero Lux agents do.
 - A free link is simply fetched: `paid` is `"0"` and nothing is signed.
 - The payer needs no gas. The link, or the payment service it uses, submits the payment.
 - If the link turns the payment down it throws with `code: 'refused'`. If it takes the payment and then answers with an error, `response.ok` is false: check it.

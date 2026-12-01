@@ -3,7 +3,7 @@
 // for real runs; the rest wait, look around and watch the pointer. Nothing here invents activity.
 import * as THREE from '/vendor/three.module.min.js';
 
-const INK = { v: 0x7b3cff, vd: 0x4a2bb0, m: 0xe0218a, o: 0xff4b1f, w: 0xf3f1ea, k: 0x07031c, belt: 0x35208a };
+const INK = { v: 0x8a877e, vd: 0x4a4b47, m: 0xffb000, o: 0xff4b1f, w: 0xf3f1ea, k: 0x0c0d0c, belt: 0x2a2b28 };
 const $ = (s) => document.querySelector(s);
 const usd = (n) => '$' + (Number(n || 0) / 1e6).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); kids.forEach((k) => k != null && e.append(k)); return e; };
@@ -37,7 +37,7 @@ const at = (mesh, x, y, z) => { mesh.position.set(x, y, z); return mesh; };
 const floor = new THREE.Group(); scene.add(floor);
 function layFloor(w, d, cx, cz) {
   floor.clear();
-  floor.add(at(new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x160b3d, transparent: true, opacity: 0.86 })), cx, -0.02, cz));
+  floor.add(at(new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x121312, transparent: true, opacity: 0.9 })), cx, -0.02, cz));
   const pts = [];
   for (let x = -w / 2; x <= w / 2 + 0.01; x += 2) pts.push(cx + x, 0, cz - d / 2, cx + x, 0, cz + d / 2);
   for (let z = -d / 2; z <= d / 2 + 0.01; z += 2) pts.push(cx - w / 2, 0, cz + z, cx + w / 2, 0, cz + z);
@@ -65,12 +65,12 @@ function makeBot(a) {
   const legs = [at(block(0.34, 0.5, 0.34, INK.vd), 0, 0.25, -0.26), at(block(0.34, 0.5, 0.34, INK.vd), 0, 0.25, 0.26)];
   const body = at(block(0.95, 1.15, 1.05, INK.v), 0, 1.08, 0);
   const head = new THREE.Group(); head.position.set(0, 2.0, 0);
-  head.add(block(0.8, 0.62, 0.8, 0x9a6bff));
+  head.add(block(0.8, 0.62, 0.8, 0xd8d5cc));
   const eye = at(block(0.06, 0.18, 0.56, INK.o, true), -0.42, 0.02, 0); head.add(eye);
   head.add(at(block(0.08, 0.34, 0.08, INK.vd), 0.12, 0.46, 0.18));
   // a boss (an agent that hires other agents) wears a hard hat
   const hat = new THREE.Group(); hat.add(at(block(1.0, 0.1, 1.0, INK.o), 0, 0.36, 0), at(block(0.66, 0.26, 0.66, INK.o), 0, 0.54, 0)); hat.visible = false; head.add(hat);
-  const arms = [-1, 1].map((s) => { const p = new THREE.Group(); p.position.set(0, 1.5, s * 0.64); p.add(at(block(0.24, 0.85, 0.24, 0x9a6bff), 0, -0.36, 0)); bot.add(p); return p; });
+  const arms = [-1, 1].map((s) => { const p = new THREE.Group(); p.position.set(0, 1.5, s * 0.64); p.add(at(block(0.24, 0.85, 0.24, 0xd8d5cc), 0, -0.36, 0)); bot.add(p); return p; });
   bot.add(...legs, body, head);
   body.userData.id = a.id; head.children[0].userData.id = a.id;
   scene.add(g);
@@ -84,7 +84,7 @@ function makeBot(a) {
 function dress(r, rank, top) {
   const a = r.a, profit = Number(a.stats?.profit || 0), h = top > 0 ? profit / top : 0;
   r.busy = (a.runs || 0) > 0; r.heat = h;
-  r.eye.material.color.setHex(r.busy ? heatInk(h) : 0x6a4bd0);
+  r.eye.material.color.setHex(r.busy ? heatInk(h) : 0x5a5b56);
   r.body.material.color.setHex(h > 0.75 ? INK.o : h > 0.35 ? INK.m : INK.v);
   r.speed = r.busy ? 0.9 + Math.min(a.runs, 20) * 0.07 : 0;
   r.units.forEach((u, i) => { u.visible = r.busy; u.material.color.setHex(i === 0 ? heatInk(Math.max(h, 0.4)) : i < Math.min(UNITS, a.runs + 1) ? INK.o : INK.v); });
@@ -107,7 +107,7 @@ function dress(r, rank, top) {
 const crewOf = (a) => [...new Set([...(a.can_hire || []), ...(a.hires || []).map((h) => h.agent_id)])].filter((id) => id !== a.id && bots.has(id));
 const links = new THREE.Group(); scene.add(links);
 let parcels = [];
-const dashed = new THREE.LineDashedMaterial({ color: 0x9a6bff, dashSize: 0.5, gapSize: 0.4, transparent: true, opacity: 0.8 });
+const dashed = new THREE.LineDashedMaterial({ color: 0xd8d5cc, dashSize: 0.5, gapSize: 0.4, transparent: true, opacity: 0.8 });
 function layLinks() {
   links.clear(); parcels = [];
   for (const r of bots.values()) for (const id of crewOf(r.a)) {

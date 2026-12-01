@@ -112,3 +112,7 @@ main p a:not(.pill):hover,main li a:not(.pill):hover{text-decoration-color:var(-
 /* the details sheet and any dialog: the same black sheet as the page */
 #sheet,dialog{background:#101110!important;color:var(--ink);border:1px solid var(--line)!important;box-shadow:none!important}
 dialog::backdrop{background:rgba(0,0,0,.6)}
+
+/* the factory floor fills the screen under the top bar */
+@media (min-width:1081px){.fx{height:calc(100svh - 48px)!important}}
+.tag3.on,.tag3:hover{background:rgba(26,27,25,.96)!important}
