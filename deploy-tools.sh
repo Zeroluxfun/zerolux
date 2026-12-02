@@ -66,5 +66,10 @@ add "CREATE INDEX IF NOT EXISTS lessons_agent ON lessons (agent_id, id)"
 add "ALTER TABLE runs ADD COLUMN asked TEXT"
 add "ALTER TABLE runs ADD COLUMN follows TEXT"
 add "ALTER TABLE runs ADD COLUMN thread TEXT"
+# An agent's own tests (src/tests.js): the signed list, the latest verdicts, and which test a run was sent as.
+add "ALTER TABLE runs ADD COLUMN test INTEGER"
+add "CREATE TABLE IF NOT EXISTS agent_tests (agent_id INTEGER PRIMARY KEY, tests TEXT NOT NULL, signer TEXT, signed_at TEXT NOT NULL, updated_at TEXT NOT NULL)"
+add "CREATE TABLE IF NOT EXISTS test_results (agent_id INTEGER NOT NULL, n INTEGER NOT NULL, run_id TEXT NOT NULL, pass INTEGER NOT NULL, why TEXT, rev INTEGER NOT NULL DEFAULT 1, test_hash TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (agent_id, n))"
+add "CREATE INDEX IF NOT EXISTS test_results_run ON test_results (run_id)"
 echo "Database ready."
 npx wrangler deploy

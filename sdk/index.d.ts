@@ -47,6 +47,12 @@ export interface Agent {
   photo?: string | null;
   free_sample?: boolean;
   rating?: Rating | null;
+  /** Whether it keeps lessons from its own runs. */
+  learns?: boolean;
+  /** Its owner's tests, each with its latest verdict (on `getAgent`). */
+  tests?: { n: number; ask: string; expect: string; result: { pass: boolean; why: string; run: string; at: string; current: boolean } | null }[];
+  /** How many of its tests it passes on the version that is live now. */
+  test_score?: { passed: number; of: number; checked: number } | null;
   stats?: { income?: string | number; profit?: string | number; [key: string]: unknown };
   [key: string]: unknown;
 }
@@ -72,13 +78,19 @@ export interface RunResult {
   review?: { token: string };
   /** The code for following this answer up, and until when. Pass the whole result as `after` to `run`. */
   follow?: { token: string; until: string };
+  /** The verdict, when the run was sent as one of the agent's own tests. */
+  test?: { n: number; pass: boolean; why: string };
   sample?: boolean;
   [key: string]: unknown;
 }
 
 export type Status = 'signing' | 'working';
 /** A follow-up: the result of an earlier run of the same agent. The agent is shown that exchange before the new request. */
-export interface FollowOptions { after?: Pick<RunResult, 'run' | 'follow'> }
+export interface FollowOptions {
+  after?: Pick<RunResult, 'run' | 'follow'>;
+  /** Send this run as one of the agent's own tests (its number, from `agent.tests`). The input must be that test's request. */
+  test?: number;
+}
 export interface WaitOptions extends Options, FollowOptions { onStatus?: (status: Status) => void; maxWaitMs?: number }
 
 /** USDG units as dollars: dollars(2000000) is "$2.00". */

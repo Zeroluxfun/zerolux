@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS runs (
   tokens_in INTEGER NOT NULL DEFAULT 0, tokens_out INTEGER NOT NULL DEFAULT 0, input_hash TEXT, output_hash TEXT,
   form TEXT, receipt_hash TEXT, refund_tx TEXT, refunded INTEGER, model_id TEXT,
   parent TEXT, sub_paid INTEGER NOT NULL DEFAULT 0, may_hire TEXT, rev INTEGER, tap TEXT,
-  take INTEGER NOT NULL DEFAULT 0, asked TEXT, follows TEXT, thread TEXT);
+  take INTEGER NOT NULL DEFAULT 0, asked TEXT, follows TEXT, thread TEXT, test INTEGER);
 -- runs.take is the part of cost set aside for the fee on the price (src/take.js), 0 for an agent built before it.
 -- runs.asked and runs.follows are for follow-ups (src/follow.js): the request as sent, kept a day beside the answer, the run this one followed, and what the agent was shown of the earlier exchange.
 CREATE INDEX IF NOT EXISTS runs_parent ON runs (parent);
@@ -182,3 +182,9 @@ CREATE TABLE IF NOT EXISTS shops (owner TEXT PRIMARY KEY, slug TEXT NOT NULL UNI
 -- Lessons an agent wrote for itself after a job (src/learn.js): read by its later runs when its owner has learning on.
 CREATE TABLE IF NOT EXISTS lessons (id INTEGER PRIMARY KEY AUTOINCREMENT, agent_id INTEGER NOT NULL, text TEXT NOT NULL, run_id TEXT, created_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS lessons_agent ON lessons (agent_id, id);
+
+-- An agent's own tests (src/tests.js): the list its owner signed, and the latest verdict for each. runs.test is the
+-- number of the test a run was sent as, if it was one.
+CREATE TABLE IF NOT EXISTS agent_tests (agent_id INTEGER PRIMARY KEY, tests TEXT NOT NULL, signer TEXT, signed_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS test_results (agent_id INTEGER NOT NULL, n INTEGER NOT NULL, run_id TEXT NOT NULL, pass INTEGER NOT NULL, why TEXT, rev INTEGER NOT NULL DEFAULT 1, test_hash TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (agent_id, n));
+CREATE INDEX IF NOT EXISTS test_results_run ON test_results (run_id);

@@ -10,6 +10,7 @@ import { balance, checkout, confirm, webhook, afterCard, settleCard, cardStatus,
 import { tempoTopup } from './tempo.js';
 import { setSample } from './samples.js';
 import { forgetLesson } from './learn-api.js';
+import { setTests } from './tests.js';
 import { createSub, listSubs, changeSub, subsTick } from './subs.js';
 import { withReview, postReview, hideReview } from './reviews.js';
 import { createJob, listJobs, getJob, changeJob, jobsTick } from './jobs.js';
@@ -185,6 +186,13 @@ async function routeProduct(request, env, ctx, url) {
       if (request.method !== 'POST') return json({ error: 'POST the setting, signed by the wallet that owns the agent.' }, 405, { allow: 'POST' });
       const a = await findAgent(env, vo[1]);
       return a ? await setVerifiedOnly(request, env, a) : json({ error: 'No agent with that number.' }, 404);
+    }
+    // An agent's own tests, saved by its owner with a signed message (src/tests.js).
+    const tst = p.match(/^\/api\/agents\/(\d{1,9})\/tests$/);
+    if (tst) {
+      if (request.method !== 'POST') return json({ error: 'POST the tests, signed by the wallet that owns the agent.' }, 405, { allow: 'POST' });
+      const a = await findAgent(env, tst[1]);
+      return a ? await setTests(request, env, a) : json({ error: 'No agent with that number.' }, 404);
     }
     // One lesson taken off an agent by its owner, with a signed message (src/learn-api.js).
     const ls = p.match(/^\/api\/agents\/(\d{1,9})\/lessons\/(\d{1,12})\/forget$/);

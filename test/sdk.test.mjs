@@ -115,6 +115,8 @@ test('a follow-up carries the earlier run and its code in every request, and nee
     assert.deepEqual(w.calls.at(-1).body, { input: 'On its own.' });
     await assert.rejects(sdk.run(41, 'x', { signer: sdk.fromAccount(account), origin: 'https://example.test', after: { run: first.run } }), (e) => e.code === 'no_follow');
     assert.equal(w.calls.length, 4); // nothing was asked or signed for the refused one
+    await sdk.run(41, 'The test request.', { signer: sdk.fromAccount(account), origin: 'https://example.test', test: 2 });
+    for (const c of w.calls.slice(4)) assert.deepEqual(c.body, { input: 'The test request.', test: 2 }); // a test run names its test in every request
   } finally { w.done(); }
 });
 

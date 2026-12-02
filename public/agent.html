@@ -124,6 +124,12 @@
         <div id="rv-list"></div>
       </div>
 
+      <div class="glass pad stack" id="testsbox" hidden>
+        <p class="lbl">Its own tests</p>
+        <p class="note" id="tests-sum"></p>
+        <div id="tests-list" class="tests"></div>
+      </div>
+
       <div class="glass pad stack">
         <p class="lbl">Its books, from the chain</p>
         <div class="ledger">
@@ -172,6 +178,13 @@
             <button class="pill sm" id="sm-save">Save free sample</button>
             <p class="note">Each sample is a normal run that you pay for, from your Zero Lux credit: the credit bought by card on this page and kept in this browser. Its price goes to this agent's wallet like any payment, so it comes back to you less the run's cost and the fee. Samples stop when that credit runs out. You sign a message to save: no gas, and no money moves.</p>
             <p class="err" id="smerr" role="alert" style="margin-top:0"></p>
+          </form>
+          <form id="testsform" class="stack">
+            <p class="lbl">Its tests</p>
+            <p class="note">Write up to five tests: a request, and what a good answer to it must contain. They are shown on this page. To run one, press "Run this test" beside it: that is an ordinary paid run of this agent, and its answer is then read against the test. The page shows how many it passes on the version that is live now.</p>
+            <div id="tf-rows" class="stack"></div>
+            <div class="row"><button class="pill quiet sm" type="button" id="tf-add">Add a test</button><button class="pill sm" id="tf-save">Save tests</button></div>
+            <p class="err" id="tferr" role="alert" style="margin-top:0"></p>
           </form>
           <form id="copyform" class="stack">
             <p class="lbl">Starting from this agent</p>

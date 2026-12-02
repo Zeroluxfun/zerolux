@@ -67,6 +67,7 @@ import { lessonsOf, lessonsNote, reflect, keepLesson } from './learn.js';
 import { takeRateBps, takePart } from './take.js';
 import { skillsNote, skillTool, SKILL_READS } from './skills.js';
 import { threadFor } from './follow.js';
+import { testFor, gradeRun } from './tests.js';
 
 // USDG units, by wallet version. Versions 1 and 2, $0.01: each run costs us two transactions (about $0.011 of gas when
 // measured on mainnet), and that is part of its cost. Version 3, $0.025: its two transactions do more (the whole payment is
@@ -373,6 +374,12 @@ export async function hire(request, env, ctx, agent, given = null) {
     const f = await threadFor(env, agent, body.after, body.follow);
     if (f.error) noFollow = f.error; else { opts.follows = f.follows; opts.before = f.before; }
   }
+  // A test run (src/tests.js): the request names one of the agent's own tests and sends that test's request. It is a
+  // paid run like any other; when it delivers, its answer is graded against the test. A test is never a follow-up.
+  if ((typeof body?.test === 'number' || (typeof body?.test === 'string' && body.test.trim())) && !given && !request.headers.get('x-sample')) {
+    if (opts.follows || noFollow) { noFollow = 'A test run cannot also be a follow-up.'; opts.follows = opts.before = undefined; }
+    else { const t = await testFor(env, agent, body.test, input); if (t.error) noFollow = t.error; else opts.test = t.n; }
+  }
   // A follow-up that cannot be one is refused before any payment is prepared. The one exception is a request coming
   // back for a run that already exists: that is never refused for good, so it goes on without the earlier exchange.
   const refuseFollow = () => json({ error: noFollow + ' Nothing was charged.' }, 400);
@@ -407,7 +414,7 @@ export async function hire(request, env, ctx, agent, given = null) {
     // The same payment as the one on the row, and the work it bought: the version that was live when it was admitted.
     if (pay.value !== BigInt(existing.paid)) return json({ error: 'The payment does not match the one this run was paid with.' }, 400);
     // Whether this run is a follow-up, and what the agent is shown, were settled when it was admitted. What the request says now changes neither.
-    opts.follows = existing.follows || undefined; opts.before = existing.follows ? existing.thread || undefined : undefined;
+    opts.follows = existing.follows || undefined; opts.before = existing.follows ? existing.thread || undefined : undefined; opts.test = existing.test || undefined;
     return resume(env, ctx, agent, await specAt(env, agent, existing.rev), wallet, existing, input, pay, opts);
   }
   if (noFollow && !cardBack) return refuseFollow();
@@ -502,7 +509,7 @@ export async function hire(request, env, ctx, agent, given = null) {
   }
   const run = { id, budget: Number(budget), bucket, created_at: created, from_block: fromBlock };
   // A follow-up keeps what the agent is to be shown, so a request sent again for this payment gets the same conversation.
-  if (opts.follows) await env.DB.prepare('UPDATE runs SET follows = ?, thread = ? WHERE id = ?').bind(opts.follows, opts.before, id).run();
+  if (opts.follows || opts.test) await env.DB.prepare('UPDATE runs SET follows = ?, thread = ?, test = ? WHERE id = ?').bind(opts.follows || null, opts.before || null, opts.test || null, id).run();
 
   if (!early) {
     const state = await submit(env, pay, wallet, run, agent.v);
@@ -725,6 +732,8 @@ export async function attemptHere(env, ctx, agent, spec, wallet, id, payer, inpu
 
   const done = await env.DB.prepare("UPDATE runs SET status = 'ran', cost = ?, output = ?, finished_at = ?, input_hash = ?, output_hash = ?, asked = ?, follows = ? WHERE id = ? AND attempt = ? AND status = 'running'").bind(cost, output, now(), await digest(input), await digest(output), input, opts.follows || null, id, mark).run();
   if (!done.meta.changes) return json({ error: 'This run was picked up by another request. Send the same request again in a few seconds.', again: true }, 409, AGAIN);
+  // A test run's answer is read against its test now, so the reply can carry the verdict (src/tests.js). A grading that fails changes nothing about the run.
+  if (opts.test) await gradeRun(env, agent, spec, id, opts.test, output).catch(() => {});
   await settle(4_000); // the customer does not wait on billing for long; the sweep bills whatever this misses
   return json({ output, run: id, paid: String(run.paid), tx: run.pay_tx, agent: { id: agent.id, name: agent.name }, ...dev }, 200, receipt(run.pay_tx, payer));
 }

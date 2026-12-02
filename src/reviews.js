@@ -10,6 +10,7 @@
 //   GET    /api/agents/:id        -> agent.rating {count, average} and reviews [{stars, text, created_at, run}]
 import { json, allow, clientKey, readJson } from './line.js';
 import { followOf } from './follow.js';
+import { resultOfRun } from './tests.js';
 
 const enc = new TextEncoder();
 const hexOf = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -40,6 +41,9 @@ export async function withReview(env, res) {
     // The code that lets whoever holds this answer follow it up (src/follow.js).
     const follow = await followOf(env, r).catch(() => null);
     if (follow) { d.follow = follow; changed = true; }
+    // A test run's verdict (src/tests.js).
+    const verdict = await resultOfRun(env, d.run);
+    if (verdict) { d.test = verdict; changed = true; }
     if (!changed) return res;
     return new Response(JSON.stringify(d), { status: 200, headers: res.headers });
   } catch { return res; }

@@ -333,7 +333,7 @@ async function pageAgent() {
     A = r.data.agent; const s = A.stats || {};
     document.title = A.name + ' · Zero Lux';
     $('#name').textContent = A.name; $('#tag').textContent = A.tagline || A.job;
-    $('#chips').replaceChildren(el('span', { class: 'chip hot', text: usd(A.price) + ' a call in USDG' }), el('span', { class: 'chip', text: A.model + ' model' }), ...(A.learns ? [el('span', { class: 'chip', text: 'Learns from its runs' })] : []), ...(A.fee_discount ? [el('span', { class: 'chip', text: 'Fee ' + A.fee_bps / 100 + '% · built with $LUX locked' })] : []), ...(A.price_fee_bps ? [el('span', { class: 'chip', text: A.price_fee_bps / 100 + '% of price to Zero Lux' })] : []), ...A.tools.map((t) => el('span', { class: 'chip', text: cfg.tools[t] })), ...(A.identity ? [el('span', { class: 'chip', text: 'ERC-8004 #' + A.identity })] : []), ...(A.connections || []).map((c) => el('span', { class: 'chip', text: 'Own tools: ' + c.name + ' · ' + c.tools.length })), ...(A.revision > 1 ? [el('span', { class: 'chip', text: 'Version ' + A.revision })] : []), ...(A.status !== 'live' ? [el('span', { class: 'chip', text: 'Off the line' })] : []));
+    $('#chips').replaceChildren(el('span', { class: 'chip hot', text: usd(A.price) + ' a call in USDG' }), el('span', { class: 'chip', text: A.model + ' model' }), ...(A.learns ? [el('span', { class: 'chip', text: 'Learns from its runs' })] : []), ...(A.test_score && A.test_score.checked ? [el('span', { class: 'chip', text: 'Passes ' + A.test_score.passed + ' of ' + A.test_score.of + ' of its tests' })] : []), ...(A.fee_discount ? [el('span', { class: 'chip', text: 'Fee ' + A.fee_bps / 100 + '% · built with $LUX locked' })] : []), ...(A.price_fee_bps ? [el('span', { class: 'chip', text: A.price_fee_bps / 100 + '% of price to Zero Lux' })] : []), ...A.tools.map((t) => el('span', { class: 'chip', text: cfg.tools[t] })), ...(A.identity ? [el('span', { class: 'chip', text: 'ERC-8004 #' + A.identity })] : []), ...(A.connections || []).map((c) => el('span', { class: 'chip', text: 'Own tools: ' + c.name + ' · ' + c.tools.length })), ...(A.revision > 1 ? [el('span', { class: 'chip', text: 'Version ' + A.revision })] : []), ...(A.status !== 'live' ? [el('span', { class: 'chip', text: 'Off the line' })] : []));
     if (A.rating?.count) $('#chips').prepend(el('span', { class: 'chip hot', text: stars(A.rating) + (A.rating.count === 1 ? ' review' : ' reviews') }));
     if (A.free_sample) $('#chips').append(el('span', { class: 'chip', text: 'Free sample' }));
     if (A.verified_only) $('#chips').append(el('span', { class: 'chip hot', text: 'Verified agents only' }));
@@ -351,6 +351,24 @@ async function pageAgent() {
     $('#instr').textContent = A.instructions;
     // What it has learned: lessons it wrote for itself after its own runs, when its owner has learning on.
     const learnt = A.lessons || [];
+    // Its own tests (src/tests.js): what its owner says a good answer must contain, and how it last did on each.
+    const T = A.tests || [], sc = A.test_score;
+    if ($('#testsbox')) {
+      $('#testsbox').hidden = !T.length;
+      if (T.length) {
+        $('#tests-sum').textContent = sc.checked ? `Passes ${sc.passed} of ${sc.of} of the tests its owner set. Each verdict comes from a real paid run on the version that is live now.` : `Its owner has set ${sc.of} ${sc.of === 1 ? 'test' : 'tests'}. None has been run on the version that is live now.`;
+        $('#tests-list').replaceChildren(...T.map((t) => {
+          const r = t.result, state = !r ? ['Not run yet', 'none'] : !r.current ? [(r.pass ? 'Passed' : 'Failed') + ' on an earlier version', 'old'] : r.pass ? ['Passed', 'pass'] : ['Failed', 'fail'];
+          const go = el('button', { class: 'pill quiet sm', type: 'button', text: 'Run this test · ' + usd(A.price) }); go.addEventListener('click', () => window.zlRunTest(t));
+          return el('div', { class: 'trow' },
+            el('div', { class: 'row', style: 'gap:10px;justify-content:space-between' }, el('span', { class: 'lbl', text: 'Test ' + t.n }), el('span', { class: 'tv ' + state[1], text: state[0] })),
+            el('p', { text: t.ask.length > 260 ? t.ask.slice(0, 260) + '…' : t.ask }),
+            el('p', { class: 'note', text: 'A good answer must contain: ' + t.expect }),
+            r ? el('p', { class: 'note' }, r.why ? r.why + ' ' : '', el('a', { class: 'u', href: '/api/runs/' + r.run, target: '_blank', rel: 'noopener', text: 'The run it came from' })) : '',
+            el('div', { class: 'row' }, go));
+        }));
+      }
+    }
     // Its owner can take any one of them away, with a signed message. Anyone may press; only the owner's signature counts.
     const forget = async (l, row, b) => {
       b.disabled = true;
@@ -455,11 +473,16 @@ async function pageAgent() {
   // request to this agent carries it, so the agent is shown the earlier exchange before the new request.
   const FKEY = 'zl-follow-' + id;
   const thread = () => { try { const t = JSON.parse(sessionStorage.getItem(FKEY) || 'null'); return t && Date.parse(t.until) > Date.now() ? t : null; } catch { return null; } };
-  const followBody = () => { const t = thread(); return t ? { after: t.after, follow: t.follow } : {}; };
-  const payText = () => 'Pay ' + usd(A.price) + (thread() ? ' and reply' : ' and run');
-  const drawFollow = () => { const t = thread(); if ($('#followbar')) $('#followbar').hidden = !t; $('#input').placeholder = t ? 'Reply to the answer: ask for a change, or for the next thing.' : (A.input_hint || 'What should it work on?'); if (!$('#pay').disabled) $('#pay').textContent = payText(); };
+  // A test run (src/tests.js): the next request is one of the agent's own tests, sent word for word. It is never a reply.
+  let pendingTest = null;
+  const followBody = () => { if (pendingTest) return { test: pendingTest }; const t = thread(); return t ? { after: t.after, follow: t.follow } : {}; };
+  const payText = () => 'Pay ' + usd(A.price) + (pendingTest ? ' and run test ' + pendingTest : thread() ? ' and reply' : ' and run');
+  const drawFollow = () => { const t = pendingTest ? null : thread(); if ($('#followbar')) $('#followbar').hidden = !t; $('#input').placeholder = t ? 'Reply to the answer: ask for a change, or for the next thing.' : (A.input_hint || 'What should it work on?'); if (!$('#pay').disabled) $('#pay').textContent = payText(); };
   // After an answer: remember that it can be replied to, and clear the box for the reply.
-  const setThread = (d) => { try { d && d.follow ? sessionStorage.setItem(FKEY, JSON.stringify({ after: d.run, follow: d.follow.token, until: d.follow.until })) : sessionStorage.removeItem(FKEY); } catch {} if (d && d.follow) $('#input').value = ''; drawFollow(); };
+  const setThread = (d) => { try { d && d.follow ? sessionStorage.setItem(FKEY, JSON.stringify({ after: d.run, follow: d.follow.token, until: d.follow.until })) : sessionStorage.removeItem(FKEY); } catch {} if (d && d.follow) $('#input').value = ''; if (d && pendingTest) { pendingTest = null; if (d.test) $('#receipt').append(' · Test ' + d.test.n + (d.test.pass ? ' passed' : ' failed') + (d.test.why ? ': ' + d.test.why : '')); else $('#receipt').append(' · The answer could not be graded this time. Run the test again.'); } drawFollow(); };
+  // Pressing "Run this test" puts the test's request in the box; the pay button then sends it as that test.
+  window.zlRunTest = (t) => { pendingTest = t.n; $('#input').value = t.ask; drawFollow(); $('#hire').scrollIntoView({ behavior: 'smooth', block: 'center' }); say('Test ' + t.n + ' is ready. It is an ordinary paid run: press the pay button to run it.', 'ok'); };
+  $('#input').addEventListener('input', () => { if (pendingTest && !$('#input').value.trim()) { pendingTest = null; drawFollow(); say(''); } });
   if ($('#follow-new')) $('#follow-new').addEventListener('click', () => { setThread(null); $('#input').focus(); });
   async function collect(ticket, input, f = {}) {
     let r;
@@ -600,6 +623,39 @@ async function pageAgent() {
         csay(r.data.allow ? 'Saved. Others can start a new agent from this one.' : 'Saved. The button is gone and new agents cannot be started from this one.', 'ok');
       } catch (x) { csay(explain(x)); }
       b.disabled = false; b.textContent = 'Save';
+    });
+  }
+
+  // ---- the owner writes the agent's tests, saved with a signed message ----
+  if ($('#testsform')) {
+    const terr = (t, cls = 'err') => { const e = $('#tferr'); e.className = cls; e.textContent = t; };
+    const rowFor = (t = { ask: '', expect: '' }) => {
+      const ask = el('textarea', { rows: '2', maxlength: '2000', placeholder: 'The request, exactly as a customer would send it' }), expect = el('input', { type: 'text', maxlength: '400', placeholder: 'What a good answer must contain' });
+      ask.value = t.ask; expect.value = t.expect;
+      const del = el('button', { class: 'lforget', type: 'button', text: 'Remove this test' }), row = el('div', { class: 'tfrow stack' }, ask, expect, el('div', {}, del));
+      del.addEventListener('click', () => { row.remove(); $('#tf-add').hidden = false; });
+      return row;
+    };
+    const fillTests = () => { $('#tf-rows').replaceChildren(...(A.tests || []).map(rowFor)); $('#tf-add').hidden = $('#tf-rows').children.length >= 5; };
+    fillTests();
+    $('#tf-add').addEventListener('click', () => { if ($('#tf-rows').children.length < 5) $('#tf-rows').append(rowFor()); $('#tf-add').hidden = $('#tf-rows').children.length >= 5; });
+    $('#testsform').addEventListener('submit', async (e) => {
+      e.preventDefault(); const b = $('#tf-save'); b.disabled = true; terr('');
+      try {
+        const from = await connect();
+        if (from.toLowerCase() !== A.owner.toLowerCase()) throw new Error('Connect the wallet that owns this agent (' + short(A.owner) + ').');
+        const tests = [...$('#tf-rows').children].map((r) => ({ ask: r.querySelector('textarea').value, expect: r.querySelector('input').value })).filter((t) => t.ask.trim() || t.expect.trim());
+        const path = '/api/agents/' + id + '/tests', first = await api(path, { prepare: true, tests });
+        if (!first.ok) throw new Error(first.data.error || 'That did not go through. Try again.');
+        const asHex = '0x' + [...new TextEncoder().encode(first.data.message)].map((v) => v.toString(16).padStart(2, '0')).join('');
+        b.replaceChildren(el('span', { class: 'spin' }), ' Sign in your wallet…');
+        const signature = await eth().request({ method: 'personal_sign', params: [asHex, from] });
+        const r = await api(path, { tests: first.data.tests, time: first.data.time, signature });
+        if (!r.ok) throw new Error(r.data.error || 'That did not go through. Try again.');
+        await load(true); fillTests();
+        terr(r.data.tests ? 'Saved. Run each test from the list on this page to get its verdict.' : 'Saved. This agent has no tests now.', 'ok');
+      } catch (x) { terr(explain(x)); }
+      b.disabled = false; b.textContent = 'Save tests';
     });
   }
 

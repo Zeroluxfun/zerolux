@@ -4,6 +4,7 @@ import { JOB_STEPS, MAX_JOBS, JOB_KEEP_DAYS } from './jobs.js';
 import { getAddress, toFunctionSelector } from 'viem';
 import { reader, walletAbi, wallet3Abi, usdgAbi, registryAbi, factoryOf, operatorAddress, USDG, CHAIN_ID, EXPLORER, IDENTITY } from './chain.js';
 import { lessonsOf } from './learn.js';
+import { scoreOf } from './tests.js';
 import { json, MODELS, TOOLS, TOOL_FLOOR, modelsFor, newAgentVersion } from './line.js';
 import { RATES, NETWORK_COST, networkCost, RECEIPT_FORMULA, RUN_SPEC, budgetFor } from './run.js';
 import { telegramOn } from './deliver.js';
@@ -286,7 +287,8 @@ export async function getAgent(env, a) {
   if ((a.rev || 1) > 1) a.revised_at = (await env.DB.prepare('SELECT created_at FROM revisions WHERE agent_id = ? AND rev = ?').bind(a.id, a.rev).first().catch(() => null))?.created_at || null;
   const runs =(await env.DB.prepare("SELECT id, payer, paid, cost, status, pay_tx, charge_tx, created_at FROM runs WHERE agent_id = ? AND status IN ('ran', 'billed', 'unpaid') ORDER BY created_at DESC LIMIT 20").bind(a.id).all()).results;
   const lessons = (await lessonsOf(env, a.id)).map((l) => ({ id: l.id, text: l.text, run: l.run_id, at: l.created_at }));
-  return json({ agent: { ...view(env, a, true), lessons }, recent: runs, reviews: await latestReviews(env, a.id) }, 200, { 'cache-control': 'private, max-age=15' });
+  const quality = await scoreOf(env, a); // its own tests and their latest verdicts (src/tests.js)
+  return json({ agent: { ...view(env, a, true), lessons, tests: quality.tests, test_score: quality.score }, recent: runs, reviews: await latestReviews(env, a.id) }, 200, { 'cache-control': 'private, max-age=15' });
 }
 
 // GET /card/<specHash>.json: the ERC-8004 registration file an identity points at.

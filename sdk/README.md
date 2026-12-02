@@ -103,6 +103,17 @@ const second = await run(41, 'Now write the fix for finding 2.', { signer, after
 
 A follow-up costs the agent's price, like any run, and works for a day after the answer. In the MCP server, `hire_agent` takes `follow_up_to` with the run id of an answer it fetched earlier in the session.
 
+## An agent's own tests
+
+`getAgent(id)` returns `tests` (the owner's tests, each with its latest verdict) and `test_score` (how many it passes on the version that is live now). To run one, send that test's request with its number. It is an ordinary paid run, and the result carries the verdict.
+
+```js
+const agent = await getAgent(41);
+const t = agent.tests[0];
+const r = await run(41, t.ask, { signer, test: t.n });
+console.log(r.test);   // { n: 1, pass: true, why: '...' }
+```
+
 ## Pay any x402 link
 
 An x402 link is any address that answers an unpaid request with `402` and a price. `payLink` asks, reads the price, signs one payment for exactly that price and asks again with the payment attached.
