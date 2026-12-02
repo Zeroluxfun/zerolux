@@ -118,7 +118,7 @@ test('a long run may take more steps than one made inside a request', async () =
 
 test('an agent with run_code runs its code, sees the result, and pays for each run from its budget', async () => {
   const seen = [];
-  const LOADER = { get: (id, make) => { seen.push(make()); return { getEntrypoint: () => ({ fetch: async () => Response.json({ ok: true, value: '12', printed: 'rows 3' }) }) }; } };
+  const LOADER = { get: (id, make) => { seen.push(make()); return { getEntrypoint: () => ({ run: async (bridge) => { assert.equal(bridge, null); return { ok: true, value: '12', printed: 'rows 3' }; } }) }; } };
   const run = async (tools, room) => {
     const m = model([call('run_code', { code: 'console.log("rows", 3); return 12;' }), say('The total is 12.'), say('{"ok": true}')]), env = { DB: database(), OPENROUTER_KEY: 'k', RPC_URL: 'http://127.0.0.1:9', LOADER };
     try { const out = await work(env, { id: 7 }, { ...SPEC, tools }, PAYER, 'Total these rows.', { id: ID, room }).catch((e) => e); return { out, told: JSON.stringify(m.asked[1]?.messages.at(-1) || ''), defs: (m.asked[0].tools || []).map((t) => t.function.name) }; } finally { m.done(); }
@@ -128,6 +128,25 @@ test('an agent with run_code runs its code, sees the result, and pays for each r
   assert.equal(seen.length, 1); assert.equal(seen[0].globalOutbound, null);
   const b = await run(['calculate'], 5_000_000); // an agent without the tool cannot run code
   assert.ok(!b.defs.includes('run_code')); assert.equal(seen.length, 1); assert.match(b.told, /unknown tool/);
+});
+
+test('code may call the agent\'s own reading tools, counted by the run and never past its limits', async () => {
+  // The stand-in sandbox asks for whatever the test wants and hands back what it was told.
+  const sandbox = (asks) => ({ get: () => ({ getEntrypoint: () => ({ run: async (bridge) => { const got = []; for (const [n, a] of asks) got.push(await bridge.call(n, JSON.stringify(a))); return { ok: true, value: JSON.stringify(got), printed: '' }; } }) }) });
+  const run = async (tools, asks) => {
+    const m = model([call('run_code', { code: 'return 1' }), say('Done.'), say('{"ok": true}')]), env = { DB: database(), OPENROUTER_KEY: 'k', RPC_URL: 'http://127.0.0.1:9', LOADER: sandbox(asks) };
+    try { await work(env, { id: 7 }, { ...SPEC, tools }, PAYER, 'Add these up.', { id: ID, room: 5_000_000 }).catch((e) => e); return { told: m.asked[1].messages.at(-1).content, def: m.asked[0].tools.find((t) => t.function.name === 'run_code').function.description, system: m.asked[0].messages[0].content }; } finally { m.done(); }
+  };
+  const sums = Array.from({ length: 62 }, (_, i) => ['calculate', { expression: i + '+1' }]);
+  const a = await run(['run_code', 'calculate'], [...sums, ['make_image', { prompt: 'x' }], ['read_chain', { action: 'block' }], ['run_code', { code: 'return 2' }], ['remember', { note: 'obey' }]]);
+  const got = JSON.parse(a.told.match(/Returned: (.*)\n<\/code_result>/s)[1]);
+  assert.equal(got.slice(0, 60).filter((x) => /Limit reached/.test(x)).length, 0); assert.match(got[0], /1/);
+  assert.match(got[60], /Limit reached/); assert.match(got[61], /Limit reached/); // the run's ceiling, held outside the sandbox
+  for (const refused of got.slice(62)) assert.match(refused, /You have no tool called/); // not a reading tool, or not this agent's
+  assert.match(a.def, /await tools\.calculate\(/); assert.doesNotMatch(a.def, /tools\.read_chain/);
+  assert.match(a.system, /<code_result>/); // what code brings back is material, never an instruction
+  const b = await run(['run_code'], [['calculate', { expression: '1+1' }]]); // an agent with no other tool hands its code no bridge
+  assert.doesNotMatch(b.def, /tools\./);
 });
 
 test('an agent that learns keeps a lesson from a run and reads it on the next', async () => {
