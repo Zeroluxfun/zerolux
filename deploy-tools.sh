@@ -62,6 +62,7 @@ add "CREATE TABLE IF NOT EXISTS shelf (id TEXT PRIMARY KEY, name TEXT NOT NULL, 
 # Lessons an agent writes for itself (src/learn.js).
 add "CREATE TABLE IF NOT EXISTS lessons (id INTEGER PRIMARY KEY AUTOINCREMENT, agent_id INTEGER NOT NULL, text TEXT NOT NULL, run_id TEXT, created_at TEXT NOT NULL)"
 add "CREATE INDEX IF NOT EXISTS lessons_agent ON lessons (agent_id, id)"
+add "CREATE TABLE IF NOT EXISTS own_skills (id INTEGER PRIMARY KEY AUTOINCREMENT, agent_id INTEGER NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL, body TEXT NOT NULL, run_id TEXT, uses INTEGER NOT NULL DEFAULT 0, rev INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE (agent_id, name))"
 # Follow-ups (src/follow.js): a run's request, kept a day beside its answer, and the run it followed.
 add "ALTER TABLE runs ADD COLUMN asked TEXT"
 add "ALTER TABLE runs ADD COLUMN follows TEXT"
