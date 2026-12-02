@@ -14,6 +14,7 @@
 //  - a run made for another agent (a hired run) reads lessons and writes none;
 //  - every lesson is public on the agent's page, with the run it came from.
 import { chat } from './line.js';
+import { cleanSkill, craftNote } from './ownskills.js';
 
 export const MAX_LESSONS = 12, LESSON_CHARS = 200;
 
@@ -55,20 +56,22 @@ Rules:
 
 Reply with JSON only: {"lesson": "one sentence of at most ${LESSON_CHARS} characters"} or {"lesson": null}.`;
 
-// Asks the agent what the run taught it. Returns { lesson, usage }: lesson is '' when there is none to keep.
-export async function reflect(env, { model, spec, asked, steps, gaps, output, lessons }, ms) {
+// Asks the agent what the run taught it. Returns { lesson, skill, usage }: lesson is '' when there is none to keep.
+// With `craft` ({own, opened}) the same look back may also write or improve one skill (src/ownskills.js).
+export async function reflect(env, { model, spec, asked, steps, gaps, output, lessons, craft = null }, ms) {
   const wrap = (tag, s, n) => `<${tag}>\n` + String(s || '').slice(0, n).replace(new RegExp('<\\s*/?\\s*' + tag, 'gi'), '(' + tag) + `\n</${tag}>`;
-  const out = await chat(env, { model, max_tokens: 1_200, temperature: 0, reasoning: { effort: 'low' }, response_format: { type: 'json_object' }, messages: [
-    { role: 'system', content: REFLECT },
+  const system = craft ? REFLECT.slice(0, REFLECT.lastIndexOf('\n\nReply with JSON only')) + craftNote(craft.own, craft.opened) : REFLECT;
+  const out = await chat(env, { model, max_tokens: craft ? 2_600 : 1_200, temperature: 0, reasoning: { effort: 'low' }, response_format: { type: 'json_object' }, messages: [
+    { role: 'system', content: system },
     { role: 'user', content: wrap('job', spec.instructions, 4_000) + '\n' + wrap('lessons', lessons.length ? lessons.map((l) => '- ' + l.text).join('\n') : '(none yet)', 3_000) + '\nThe run you just finished follows.' },
     { role: 'user', content: wrap('request', asked, 2_000) },
-    { role: 'user', content: wrap('steps', steps.length ? steps.slice(0, 40).join(', ') : 'no tools used', 600) + '\n' + wrap('gaps', gaps.length ? gaps.map((g) => '- ' + g).join('\n') : 'none found', 1_500) + '\n' + wrap('answer', output, 1_500) },
+    { role: 'user', content: wrap('steps', steps.length ? steps.slice(0, 40).join(', ') : 'no tools used', 600) + '\n' + wrap('gaps', gaps.length ? gaps.map((g) => '- ' + g).join('\n') : 'none found', 1_500) + '\n' + wrap('answer', output, 1_500) + (craft?.opened.length ? '\n' + wrap('opened_skills', craft.opened.map((s) => '## ' + s.name + '\n' + s.body).join('\n\n'), 5_200) : '') },
   ] }, ms);
-  let lesson = '';
-  try { const text = out.choices[0].message.content || '', got = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); if (typeof got?.lesson === 'string') lesson = clean(got.lesson); } catch {}
+  let lesson = '', skill = null;
+  try { const text = out.choices[0].message.content || '', got = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); if (typeof got?.lesson === 'string') lesson = clean(got.lesson); if (craft) skill = cleanSkill(got?.skill); } catch {}
   // (the same lesson in other words is the model's to avoid; the same words are not kept twice)
   if (lesson && lessons.some((l) => l.text.toLowerCase() === lesson.toLowerCase())) lesson = '';
-  return { lesson, usage: out.usage || {} };
+  return { lesson, skill, usage: out.usage || {} };
 }
 
 // Keeps a lesson, and lets go of the oldest beyond what an agent may hold.

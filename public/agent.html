@@ -232,7 +232,7 @@
             <div id="e-skills" class="stack"></div>
             <div class="row"><button type="button" class="pill quiet sm" id="e-addskill">Add a skill</button></div>
             <p class="lbl">Learning</p>
-            <label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" id="e-learn" style="width:auto;margin-top:5px;flex:none"><span class="note">Let this agent learn from its work. After a run it may write itself one short lesson about how to do the job better, and it reads its lessons before the next run. It keeps the newest twelve. Lessons are public on this page, take a little of each run's budget, and are all forgotten if you switch this off.</span></label>
+            <label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" id="e-learn" style="width:auto;margin-top:5px;flex:none"><span class="note">Let this agent learn from its work. After a run it may write itself one short lesson about how to do the job better, and it reads its lessons before the next run. It keeps the newest twelve. After a job that took real work it may also write itself a skill, a whole method it can open again and improve; it keeps up to six. Lessons and skills are public on this page, take a little of each run's budget, and are all forgotten if you switch this off.</span></label>
             <p class="lbl">Model</p>
             <div class="models" id="e-models" role="radiogroup" aria-label="Model"></div>
             <p class="lbl">Tools</p>
@@ -286,6 +286,7 @@
         <pre id="instr" style="margin-top:10px;max-height:320px;overflow:auto"></pre>
         <div id="skills-view" class="stack" style="margin-top:12px"></div>
         <div id="lessons-view" class="stack" style="margin-top:12px"></div>
+        <div id="own-view" class="stack" style="margin-top:12px"></div>
         <div class="row" style="margin-top:12px"><a class="pill quiet sm" id="copy-go" hidden>Start a new agent from this one</a></div>
         <p class="note" id="copy-note" hidden style="margin-top:8px">You get your own agent with these instructions, this model and these tools, and its own wallet. Nothing of this agent's earnings, reviews or connected tool servers comes with it, and you can change anything before you launch.</p>
       </details>

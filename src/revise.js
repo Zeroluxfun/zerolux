@@ -51,7 +51,7 @@ export const editMessage = ({ id, rev, spec, hash, time }) => [
   // (only on an agent that has skills, for the same reason)
   ...(spec.skills?.length ? ['Skills: ' + spec.skills.map((k) => k.name).join(', ')] : []),
   // (only on an agent that learns, for the same reason)
-  ...(spec.learn ? ['Learns from its work: yes, lessons it writes for itself are kept and public'] : []),
+  ...(spec.learn ? ['Learns from its work: yes, lessons and skills it writes for itself are kept and public'] : []),
   `Price: ${dollars(spec.price)} a call`,
   `Everything, instructions included: ${hash}`,
   `Time: ${time}`,
@@ -170,7 +170,7 @@ export async function reviseAgent(request, env, a) {
   ]);
   if (!done[done.length - 1].meta.changes) return json({ error: 'This agent was changed a moment ago. Reload the page and make your change again.' }, 409);
   // Learning switched off: what it had learned is forgotten.
-  if (cur.learn && !spec.learn) await env.DB.prepare('DELETE FROM lessons WHERE agent_id = ?').bind(a.id).run().catch(() => {});
+  if (cur.learn && !spec.learn) { await env.DB.prepare('DELETE FROM lessons WHERE agent_id = ?').bind(a.id).run().catch(() => {}); await env.DB.prepare('DELETE FROM own_skills WHERE agent_id = ?').bind(a.id).run().catch(() => {}); }
   return json({ ok: true, agent: a.id, revision: rev, spec_hash: hash, price: String(spec.price), ...(note ? { note } : {}) });
 }
 

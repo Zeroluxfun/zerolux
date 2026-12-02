@@ -182,6 +182,7 @@ CREATE TABLE IF NOT EXISTS shops (owner TEXT PRIMARY KEY, slug TEXT NOT NULL UNI
 -- Lessons an agent wrote for itself after a job (src/learn.js): read by its later runs when its owner has learning on.
 CREATE TABLE IF NOT EXISTS lessons (id INTEGER PRIMARY KEY AUTOINCREMENT, agent_id INTEGER NOT NULL, text TEXT NOT NULL, run_id TEXT, created_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS lessons_agent ON lessons (agent_id, id);
+CREATE TABLE IF NOT EXISTS own_skills (id INTEGER PRIMARY KEY AUTOINCREMENT, agent_id INTEGER NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL, body TEXT NOT NULL, run_id TEXT, uses INTEGER NOT NULL DEFAULT 0, rev INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE (agent_id, name));
 
 -- An agent's own tests (src/tests.js): the list its owner signed, and the latest verdict for each. runs.test is the
 -- number of the test a run was sent as, if it was one.

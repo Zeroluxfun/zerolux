@@ -210,11 +210,11 @@ async function routeProduct(request, env, ctx, url) {
       return a ? await setTests(request, env, a) : json({ error: 'No agent with that number.' }, 404);
     }
     // One lesson taken off an agent by its owner, with a signed message (src/learn-api.js).
-    const ls = p.match(/^\/api\/agents\/(\d{1,9})\/lessons\/(\d{1,12})\/forget$/);
+    const ls = p.match(/^\/api\/agents\/(\d{1,9})\/(lessons|own-skills)\/(\d{1,12})\/forget$/);
     if (ls) {
       if (request.method !== 'POST') return json({ error: 'POST it, signed by the wallet that owns the agent.' }, 405, { allow: 'POST' });
       const a = await findAgent(env, ls[1]);
-      return a ? await forgetLesson(request, env, a, ls[2]) : json({ error: 'No agent with that number.' }, 404);
+      return a ? await forgetLesson(request, env, a, ls[3], ls[2]) : json({ error: 'No agent with that number.' }, 404);
     }
     const smp = p.match(/^\/api\/agents\/(\d{1,9})\/sample$/);
     if (smp) {
