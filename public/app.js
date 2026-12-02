@@ -351,6 +351,8 @@ async function pageAgent() {
     $('#instr').textContent = A.instructions;
     // What it has learned: lessons it wrote for itself after its own runs, when its owner has learning on.
     const learnt = A.lessons || [];
+    // Answers its buyers chose to publish (src/proofs.js).
+    if ($('#proofsbox')) api('/api/proofs?agent=' + id).then((p) => { const list = (p.ok && p.data.proofs) || []; $('#proofsbox').hidden = !list.length; $('#proofs-list').replaceChildren(...list.map((x) => el('a', { class: 'trow', href: x.url }, el('span', { class: 'lbl', text: new Date(x.published_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) }), el('p', { text: x.head + (x.head.length >= 120 ? '…' : '') })))); }).catch(() => {});
     // Its own tests (src/tests.js): what its owner says a good answer must contain, and how it last did on each.
     const T = A.tests || [], sc = A.test_score;
     if ($('#testsbox')) {
@@ -484,6 +486,13 @@ async function pageAgent() {
   window.zlRunTest = (t) => { pendingTest = t.n; $('#input').value = t.ask; drawFollow(); $('#hire').scrollIntoView({ behavior: 'smooth', block: 'center' }); say('Test ' + t.n + ' is ready. It is an ordinary paid run: press the pay button to run it.', 'ok'); };
   $('#input').addEventListener('input', () => { if (pendingTest && !$('#input').value.trim()) { pendingTest = null; drawFollow(); say(''); } });
   if ($('#follow-new')) $('#follow-new').addEventListener('click', () => { setThread(null); $('#input').focus(); });
+  // Publishing the answer on screen as a public proof page (src/proofs.js). The follow-up code is the right to do it.
+  if ($('#publish-go')) $('#publish-go').addEventListener('click', async () => {
+    const t = thread(), b = $('#publish-go'), err = $('#publish-err'); if (!t) return; b.disabled = true; err.textContent = '';
+    const r = await api('/api/runs/' + t.after + '/publish', { token: t.follow });
+    if (r.ok) { const a = $('#publish-link'); a.href = r.data.url; a.textContent = 'Open the public page'; a.target = '_blank'; a.hidden = false; b.textContent = 'Published'; }
+    else { err.textContent = r.data.error || 'That did not go through. Try again.'; b.disabled = false; }
+  });
   async function collect(ticket, input, f = {}) {
     let r;
     for (let tries = 0; tries < 60; tries++) { // up to five minutes

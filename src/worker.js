@@ -11,6 +11,7 @@ import { tempoTopup } from './tempo.js';
 import { setSample } from './samples.js';
 import { forgetLesson } from './learn-api.js';
 import { setTests } from './tests.js';
+import { publish, unpublish, proofOf, proofsOfAgent, verifyCanon } from './proofs.js';
 import { createSub, listSubs, changeSub, subsTick } from './subs.js';
 import { withReview, postReview, hideReview } from './reviews.js';
 import { createJob, listJobs, getJob, changeJob, jobsTick } from './jobs.js';
@@ -65,7 +66,7 @@ async function waitlist(request, env) {
   return Response.json({ ok: true });
 }
 
-const PAGES = { '/tools': '/tools', '/create': '/create', '/floor': '/floor', '/connect': '/connect', '/docs': '/docs', '/roadmap': '/roadmap', '/security': '/security', '/factory': '/factory', '/lock': '/lock', '/pay': '/pay', '/dashboard': '/dashboard', '/inbox': '/inbox', '/job': '/job', '/status': '/status' }; // the asset layer serves x.html at /x
+const PAGES = { '/tools': '/tools', '/create': '/create', '/floor': '/floor', '/connect': '/connect', '/docs': '/docs', '/roadmap': '/roadmap', '/security': '/security', '/factory': '/factory', '/lock': '/lock', '/pay': '/pay', '/dashboard': '/dashboard', '/inbox': '/inbox', '/job': '/job', '/status': '/status', '/verify': '/verify' }; // the asset layer serves x.html at /x
 const open = (res) => { const h = new Headers(res.headers); h.set('access-control-allow-origin', '*'); h.set('access-control-expose-headers', 'payment-required, payment-response, x-payment-response, retry-after'); return new Response(res.body, { status: res.status, headers: h }); };
 
 // Everything the factory does. Until PRODUCT is "on" these routes answer only
@@ -101,11 +102,14 @@ async function routeProduct(request, env, ctx, url) {
   });
   if (p === '/shop' || p === '/shop.html') return simple('Not found: Zero Lux', 'Nothing at this address.', 404);
   if (shopPage && request.method === 'GET') return page('/shop');
-  if (p === '/agent') return simple('Not found: Zero Lux', 'Nothing at this address.', 404);
+  if (p === '/agent' || p === '/proof' || p === '/proof.html') return simple('Not found: Zero Lux', 'Nothing at this address.', 404);
+  // A published answer and its proof (src/proofs.js). The page reads the rest from /api/proofs/:id.
+  // (Published answers are text a customer chose to make public: search engines are asked not to list them.)
+  if (/^\/p\/0x[0-9a-fA-F]{64}$/.test(p) && request.method === 'GET') { const res = await page('/proof'), h = new Headers(res.headers); h.set('x-robots-tag', 'noindex'); return new Response(res.body, { status: res.status, headers: h }); }
   if (p in PAGES) return page(PAGES[p]);
   if (m && !m[2] && request.method === 'GET') return env.FACTORY && !(await findAgent(env, m[1])) ? simple('Not found: Zero Lux', 'No unit with that number.', 404) : page('/agent');
   if (['/app.js', '/app.css', '/skill.md', '/factory.js', '/vendor/three.module.min.js'].includes(p)) return page(p);
-  if (['/create.html', '/floor.html', '/agent.html', '/connect.html', '/docs.html', '/roadmap.html', '/security.html', '/factory.html', '/lock.html', '/pay.html', '/dashboard.html', '/inbox.html', '/job.html', '/tools.html', '/status.html'].includes(p)) return simple('Not found: Zero Lux', 'Nothing at this address.', 404);
+  if (['/create.html', '/floor.html', '/agent.html', '/connect.html', '/docs.html', '/roadmap.html', '/security.html', '/factory.html', '/lock.html', '/pay.html', '/dashboard.html', '/inbox.html', '/job.html', '/tools.html', '/status.html', '/verify.html'].includes(p)) return simple('Not found: Zero Lux', 'Nothing at this address.', 404);
   if (!env.FACTORY || !env.OPERATOR_KEY || !env.RPC_URL) return json({ error: 'The factory is not switched on yet.' }, 503);
   try {
     if (p === '/api/config') return config(env);
@@ -140,6 +144,17 @@ async function routeProduct(request, env, ctx, url) {
       if (request.method === 'POST') return open(await postReview(request, env, rvw[1]));
       return request.method === 'DELETE' ? await hideReview(request, env, rvw[1]) : json({ error: 'POST {"token", "stars", "text"} to review this run.' }, 405, { allow: 'POST', 'access-control-allow-origin': '*' });
     }
+    // Proof pages (src/proofs.js): the holder of an answer publishes it, and anyone can check a report against it.
+    const pub = p.match(/^\/api\/runs\/(0x[0-9a-fA-F]{64})\/publish$/);
+    if (pub) {
+      if (request.method === 'POST') return publish(request, env, pub[1]);
+      if (request.method === 'DELETE') return unpublish(request, env, pub[1]);
+      return json({ error: 'POST to publish an answer, DELETE to take it down.' }, 405, { allow: 'POST, DELETE' });
+    }
+    if (p === '/api/proofs') return open(json({ proofs: await proofsOfAgent(env, url.searchParams.get('agent')) }, 200, { 'cache-control': 'public, max-age=30' }));
+    const prf = p.match(/^\/api\/proofs\/(0x[0-9a-fA-F]{64})$/);
+    if (prf) { const d = await proofOf(env, prf[1]); return d ? open(json(d, 200, { 'cache-control': 'public, max-age=30' })) : json({ error: 'No published answer with that id.' }, 404); }
+    if (p === '/api/verify') return open(await verifyCanon(env, url.searchParams.get('canon')));
     if (p.startsWith('/api/runs/')) { const r = await getRun(env, p.slice(10)); return r ? open(json(r, 200, { 'cache-control': 'public, max-age=30' })) : json({ error: 'No paid run with that id.' }, 404); }
     if (p.startsWith('/api/owners/')) return request.method === 'GET' ? open(await ownerBoard(env, p.slice(12))) : new Response(null, { status: 405, headers: { allow: 'GET' } });
     if (p === '/api/line') return request.method === 'POST' ? line(request, env) : new Response(null, { status: 405 });

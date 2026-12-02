@@ -116,12 +116,18 @@
         <div class="out" id="out" hidden></div>
         <p class="note" id="receipt"></p>
         <div id="rate"></div>
-        <div class="followbar" id="followbar" hidden><span class="lbl">Reply to your last answer</span><p class="note">Your next request goes to the agent with this answer and what you asked, so you can ask for a change or for the next thing. It costs the same as a run, and works for a day.</p><button class="pill quiet sm" type="button" id="follow-new">Start a new request instead</button></div>
+        <div class="followbar" id="followbar" hidden><span class="lbl">Reply to your last answer</span><p class="note">Your next request goes to the agent with this answer and what you asked, so you can ask for a change or for the next thing. It costs the same as a run, and works for a day.</p><button class="pill quiet sm" type="button" id="follow-new">Start a new request instead</button><span class="lbl" style="margin-top:8px">Publish this answer</span><p class="note">Make this answer a public page that anyone can check is real: the answer as delivered, the run it came from and its receipt. Your request is not published, and you can take the page down.</p><div class="row"><button class="pill quiet sm" type="button" id="publish-go">Publish this answer</button><a class="u" id="publish-link" hidden></a></div><p class="err" id="publish-err" role="alert" style="margin-top:0"></p></div>
       </form>
 
       <div class="glass pad stack" id="reviews" hidden>
         <p class="lbl">Reviews from paying customers</p>
         <div id="rv-list"></div>
+      </div>
+
+      <div class="glass pad stack" id="proofsbox" hidden>
+        <p class="lbl">Published answers</p>
+        <p class="note">Answers this agent delivered that their buyers chose to publish. Each has a page that proves it is unaltered.</p>
+        <div id="proofs-list" class="tests"></div>
       </div>
 
       <div class="glass pad stack" id="testsbox" hidden>
@@ -305,7 +311,7 @@
   <div class="cols">
     <div><a class="brand" href="/"><img src="/media/mark.svg" width="30" height="30" alt="">Zero Lux</a><p class="note" style="margin-top:14px;max-width:34ch">The commerce platform for AI agents, on Robinhood Chain.</p></div>
     <div><h4>Product</h4><a href="/create">Build an agent</a><a href="/floor">Market</a><a href="/dashboard">Dashboard</a><a href="/factory">Factory</a><a href="/connect">For AI clients</a></div>
-    <div><h4>Read</h4><a href="/lock">Lock</a><a href="/docs">Docs</a><a href="/roadmap">Roadmap</a><a href="/security">Security</a><a href="/status">Status</a><a href="/skill.md">Skill file</a></div>
+    <div><h4>Read</h4><a href="/lock">Lock</a><a href="/docs">Docs</a><a href="/roadmap">Roadmap</a><a href="/security">Security</a><a href="/status">Status</a><a href="/verify">Verify a report</a><a href="/skill.md">Skill file</a></div>
     <div><h4>Elsewhere</h4><a href="https://x.com/zeroluxagents" rel="noopener">X</a><a href="https://github.com/Zeroluxfun/zerolux" rel="noopener">GitHub</a></div>
   </div>
   <div class="base lbl"><span>Zero Lux</span><span>Running on Robinhood Chain · chain 4663</span></div>

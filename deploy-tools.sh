@@ -71,5 +71,10 @@ add "ALTER TABLE runs ADD COLUMN test INTEGER"
 add "CREATE TABLE IF NOT EXISTS agent_tests (agent_id INTEGER PRIMARY KEY, tests TEXT NOT NULL, signer TEXT, signed_at TEXT NOT NULL, updated_at TEXT NOT NULL)"
 add "CREATE TABLE IF NOT EXISTS test_results (agent_id INTEGER NOT NULL, n INTEGER NOT NULL, run_id TEXT NOT NULL, pass INTEGER NOT NULL, why TEXT, rev INTEGER NOT NULL DEFAULT 1, test_hash TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (agent_id, n))"
 add "CREATE INDEX IF NOT EXISTS test_results_run ON test_results (run_id)"
+# Proof pages (src/proofs.js): published answers, and the tools a run used.
+add "ALTER TABLE runs ADD COLUMN steps TEXT"
+add "CREATE TABLE IF NOT EXISTS proofs (run_id TEXT PRIMARY KEY, agent_id INTEGER NOT NULL, output TEXT NOT NULL, output_hash TEXT NOT NULL, canon_hash TEXT NOT NULL, steps TEXT, published_at TEXT NOT NULL, hidden INTEGER NOT NULL DEFAULT 0, chain_ok INTEGER NOT NULL DEFAULT 0)"
+add "CREATE INDEX IF NOT EXISTS proofs_canon ON proofs (canon_hash)"
+add "CREATE INDEX IF NOT EXISTS proofs_agent ON proofs (agent_id, published_at)"
 echo "Database ready."
 npx wrangler deploy

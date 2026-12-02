@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS runs (
   tokens_in INTEGER NOT NULL DEFAULT 0, tokens_out INTEGER NOT NULL DEFAULT 0, input_hash TEXT, output_hash TEXT,
   form TEXT, receipt_hash TEXT, refund_tx TEXT, refunded INTEGER, model_id TEXT,
   parent TEXT, sub_paid INTEGER NOT NULL DEFAULT 0, may_hire TEXT, rev INTEGER, tap TEXT,
-  take INTEGER NOT NULL DEFAULT 0, asked TEXT, follows TEXT, thread TEXT, test INTEGER);
+  take INTEGER NOT NULL DEFAULT 0, asked TEXT, follows TEXT, thread TEXT, test INTEGER, steps TEXT);
 -- runs.take is the part of cost set aside for the fee on the price (src/take.js), 0 for an agent built before it.
 -- runs.asked and runs.follows are for follow-ups (src/follow.js): the request as sent, kept a day beside the answer, the run this one followed, and what the agent was shown of the earlier exchange.
 CREATE INDEX IF NOT EXISTS runs_parent ON runs (parent);
@@ -188,3 +188,9 @@ CREATE INDEX IF NOT EXISTS lessons_agent ON lessons (agent_id, id);
 CREATE TABLE IF NOT EXISTS agent_tests (agent_id INTEGER PRIMARY KEY, tests TEXT NOT NULL, signer TEXT, signed_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS test_results (agent_id INTEGER NOT NULL, n INTEGER NOT NULL, run_id TEXT NOT NULL, pass INTEGER NOT NULL, why TEXT, rev INTEGER NOT NULL DEFAULT 1, test_hash TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (agent_id, n));
 CREATE INDEX IF NOT EXISTS test_results_run ON test_results (run_id);
+
+-- Proof pages (src/proofs.js): an answer its holder chose to publish, with its two fingerprints. runs.steps is the
+-- list of tools a run used, in order.
+CREATE TABLE IF NOT EXISTS proofs (run_id TEXT PRIMARY KEY, agent_id INTEGER NOT NULL, output TEXT NOT NULL, output_hash TEXT NOT NULL, canon_hash TEXT NOT NULL, steps TEXT, published_at TEXT NOT NULL, hidden INTEGER NOT NULL DEFAULT 0, chain_ok INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS proofs_canon ON proofs (canon_hash);
+CREATE INDEX IF NOT EXISTS proofs_agent ON proofs (agent_id, published_at);

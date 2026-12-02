@@ -964,6 +964,8 @@ export async function work(env, agent, spec, payer, input, run) {
   // After the answer is settled: one look back at the run for a lesson worth keeping (src/learn.js), when the run has
   // the time and the money left for it. Nothing here can change or delay the answer by more than that one call.
   const learned = async (output) => {
+    // The tools this run used, in order, kept with the run so a published answer can show how it was made (src/proofs.js).
+    if (!run.sub && run.id && trace.length) await env.DB.prepare("UPDATE runs SET steps = ? WHERE id = ? AND status = 'running'").bind(JSON.stringify(trace.slice(0, 60)), run.id).run().catch(() => {});
     if (!spec.learn || run.sub) return output;
     const worst = Math.ceil(((bytes(spec.instructions) + 9_000) / 3 + 700) * rate.in + 1_200 * rate.out);
     if (deadline - Date.now() < 30_000 || Math.floor((run.room - subOut) * 0.9) - used - worst < 0) return output;
@@ -1081,7 +1083,7 @@ export async function work(env, agent, spec, payer, input, run) {
     for (const [i, call] of msg.tool_calls.entries()) {
       let args = {}; try { args = JSON.parse(call.function.arguments || '{}'); } catch {}
       let content = 'unknown tool';
-      if (i < 2) trace.push(String(call.function.name).slice(0, 60));
+      if (i < 2) trace.push((String(call.function.name) + (call.function.name === 'read_chain' && typeof args.action === 'string' ? ': ' + args.action : '')).slice(0, 60));
       if (i >= 2) content = 'Skipped: at most two tool calls per step.';
       else if (call.function.name === 'read_skill' && skills.size) {
         const k = skills.get(String(args.name || ''));
