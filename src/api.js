@@ -4,7 +4,7 @@ import { JOB_STEPS, MAX_JOBS, JOB_KEEP_DAYS } from './jobs.js';
 import { getAddress, toFunctionSelector } from 'viem';
 import { reader, walletAbi, wallet3Abi, usdgAbi, registryAbi, factoryOf, operatorAddress, USDG, CHAIN_ID, EXPLORER, IDENTITY } from './chain.js';
 import { lessonsOf } from './learn.js';
-import { scoreOf } from './tests.js';
+import { scoreOf, scoresFor } from './tests.js';
 import { json, MODELS, TOOLS, TOOL_FLOOR, modelsFor, newAgentVersion } from './line.js';
 import { RATES, NETWORK_COST, networkCost, RECEIPT_FORMULA, RUN_SPEC, budgetFor } from './run.js';
 import { telegramOn } from './deliver.js';
@@ -254,7 +254,8 @@ export async function listAgents(env) {
   await customers(env, rows);
   await relations(env, rows);
   await profiles(env, rows); await ratings(env, rows); await samplesFor(env, rows);
-  const all = rows.map((a) => view(env, a, false));
+  const scores = await scoresFor(env, rows); // each agent's count of its own tests passed (src/tests.js)
+  const all = rows.map((a) => ({ ...view(env, a, false), ...(scores.has(a.id) ? { test_score: scores.get(a.id) } : {}) }));
   // A retired agent (replaced by a newer one) leaves the floor, but what it earned still counts. So does one its owner now meters.
   const agents = all.filter((a) => a.status !== 'retired' && a.status !== 'self-run');
   const sum = (k) => all.reduce((n, a) => n + BigInt(a.stats?.[k] || 0), 0n).toString();

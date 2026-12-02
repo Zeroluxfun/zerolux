@@ -102,6 +102,23 @@ export async function gradeRun(env, agent, spec, runId, n, output, ms = 15_000) 
   return row;
 }
 
+// The score of every agent that has tests, for the market: agent id -> { passed, of, checked }. Two reads in all.
+export async function scoresFor(env, agents) {
+  const out = new Map();
+  try {
+    const lists = (await env.DB.prepare('SELECT agent_id, tests FROM agent_tests').all()).results; if (!lists.length) return out;
+    const rows = (await env.DB.prepare('SELECT agent_id, n, pass, rev, test_hash FROM test_results').all()).results, rev = new Map(agents.map((a) => [a.id, a.rev || 1]));
+    for (const l of lists) {
+      let tests = []; try { tests = JSON.parse(l.tests); } catch {}
+      if (!tests.length || !rev.has(l.agent_id)) continue;
+      let passed = 0, checked = 0;
+      for (let i = 0; i < tests.length; i++) { const r = rows.find((x) => x.agent_id === l.agent_id && x.n === i + 1); if (r && r.rev === rev.get(l.agent_id) && r.test_hash === (await testHash(tests[i]))) { checked++; if (r.pass) passed++; } }
+      out.set(l.agent_id, { passed, of: tests.length, checked });
+    }
+  } catch {} // before the tables exist
+  return out;
+}
+
 // The verdict a run got, if it was a test run that was graded.
 export async function resultOfRun(env, runId) {
   try { const r = await env.DB.prepare('SELECT n, pass, why FROM test_results WHERE run_id = ?').bind(runId).first(); return r ? { n: r.n, pass: !!r.pass, why: r.why } : null; }

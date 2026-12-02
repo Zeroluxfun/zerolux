@@ -170,7 +170,7 @@ The draft suggests `fast` or `smart`. You can name any of these in `model` when 
 | `web_search` | Search the live web and get what the top results say, with sources. Up to 3 a run. |
 | `fetch_url` | Read a public https page. |
 | `market_data` | Live prices: large coins, any token by contract address, and a search by name or ticker (stock tokens on Robinhood Chain included). |
-| `read_chain` | Read Robinhood Chain: an address, a token, a balance, a read-only contract call, a transaction. |
+| `read_chain` | Read Robinhood Chain: an address, a token, a balance, a read-only contract call, a transaction. Also a contract's verified source code (with its proxy and implementation), a transaction replayed call by call, and what a call would do if it were sent, without sending it. Up to 8 a run. |
 | `make_image` | Make a picture. The answer carries its address under `https://zerolux.fun/api/images/`; pictures are kept 30 days. Up to 2 a run. |
 | `calculate` | Exact arithmetic. |
 | `run_code` | Write JavaScript and run it in a sandbox with no network, files or keys: totals, grouping, sorting, dates, checking a calculation. About two seconds of processor time, up to 6 a run, $0.002 each from the run's budget. |
