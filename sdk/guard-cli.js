@@ -57,7 +57,7 @@ async function recover(guard, kind, args, fn, fnArgs) {
   const w = signer();
   // A call the guard would make is tried first as the guard, with no signature in it, so one that would fail is
   // caught before any secret leaves this machine.
-  if (kind === 'execute') { try { await pub.call({ account: guard, to: args.target, data: args.data, value: args.value || 0n }); } catch (e) { stop('The guard\'s call would fail (' + String(e.shortMessage || e.message).slice(0, 160) + '). Nothing was signed or sent.'); } }
+  if (kind === 'execute') { try { await pub.call({ account: guard, to: args.target, data: args.data, value: args.value || 0n }); } catch { await new Promise((r) => setTimeout(r, 4000)); try { await pub.call({ account: guard, to: args.target, data: args.data, value: args.value || 0n }); } catch (e) { stop('The guard\'s call would fail (' + String(e.shortMessage || e.message).slice(0, 160) + '). Nothing was signed or sent.'); } } }
   claim(guard, keyNumber, recoveryDigest(s, at, kind, args).digest, process.argv.slice(2).join(' '));
   const r = recovery(s, at, kind, args);
   if (!verify(current, r.digest, r.signature)) stop('The signature did not check. Nothing was sent.');
@@ -80,7 +80,12 @@ if (cmd === 'deploy') {
   const guard = getAddress(a[0]), wallet = getAddress(a[1]), w = signer();
   if ((await pub.readContract({ address: wallet, abi: walletAbi, functionName: 'owner' })) === guard) stop('That wallet is already owned by this guard.');
   if ((await read(guard, 'controller')) !== w.account.address) stop('OWNER_KEY is not this guard\'s controller. Nothing was sent.');
-  await sent(await w.writeContract({ address: wallet, abi: walletAbi, functionName: 'transferOwnership', args: [guard] }));
+  // The offer, unless it is already standing. Then wait until this connection can see it: a read made straight after
+  // a transaction can come from a node that has not caught up, and the guard's acceptance would look as if it failed.
+  const offered = async () => (await pub.readContract({ address: wallet, abi: walletAbi, functionName: 'pendingOwner' }).catch(() => null)) === guard;
+  if (!(await offered())) await sent(await w.writeContract({ address: wallet, abi: walletAbi, functionName: 'transferOwnership', args: [guard] }));
+  for (let i = 0; i < 30 && !(await offered()); i++) await new Promise((r) => setTimeout(r, 2000));
+  if (!(await offered())) stop('The offer to the guard is not visible on the chain yet. Nothing was signed. Run adopt again in a minute.');
   // The guard accepts with its recovery key, at once. That also proves the seed works before anything depends on it.
   const data = encodeFunctionData({ abi: walletAbi, functionName: 'acceptOwnership' });
   await recover(guard, 'execute', { target: wallet, value: 0n, data, minGas: MIN_GAS }, 'recoverExecute', [wallet, 0n, data, MIN_GAS]);
