@@ -114,7 +114,7 @@ async function routeProduct(request, env, ctx, url) {
   if (!env.FACTORY || !env.OPERATOR_KEY || !env.RPC_URL) return json({ error: 'The factory is not switched on yet.' }, 503);
   try {
     if (p === '/api/config') return config(env);
-    if (p === '/api/guards') return request.method === 'GET' ? open(await guardsView(env)) : new Response(null, { status: 405, headers: { allow: 'GET' } });
+    if (p === '/api/guards') return request.method === 'GET' ? open(json(await guardsView(env), 200, { 'cache-control': 'public, max-age=60' })) : new Response(null, { status: 405, headers: { allow: 'GET' } });
     if (p === '/api/status') return request.method === 'GET' ? open(await status(env)) : new Response(null, { status: 405, headers: { allow: 'GET' } });
     // Paying by card: credit bought through Stripe's checkout, spent on runs.
     if (p === '/api/credits/status') return (await hasBuildKey(request, env)) ? cardStatus(env) : json({ error: 'not found' }, 404);
