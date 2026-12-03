@@ -142,6 +142,11 @@ function view(env, a, full) {
   // Skills its owner gave it (src/skills.js): each one's name and when it is used; one agent's page also carries what each says.
   // Whether it keeps lessons from its own runs (src/learn.js); one agent's page also carries the lessons themselves.
   v.learns = !!spec.learn;
+  // The harness: learning, and the code tool where the agent has something for code to read with and is priced to
+  // afford it. `upgrade` says what its owner could still switch on (the page offers it in one click); `harness` that nothing is left.
+  const canCode = !spec.tools.includes('run_code') && a.price >= 100_000 && spec.tools.some((t) => ['read_chain', 'market_data', 'fetch_url', 'web_search', 'calculate'].includes(t));
+  if (canCode || !spec.learn) v.upgrade = { code: canCode, learn: !spec.learn, smart: spec.model !== 'fast' };
+  else v.harness = true;
   v.skills = (spec.skills || []).map((k) => ({ name: k.name, description: k.description, ...(full ? { body: k.body } : {}) }));
   if (full) Object.assign(v, { job: spec.job, instructions: spec.instructions, input_hint: spec.input_hint, model_key: spec.model, create_tx: a.create_tx,
     // `spec_hash` is the fingerprint of the version that is live now; `built_spec_hash` the one the factory contract recorded when the agent was made.

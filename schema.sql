@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS runs (
   tokens_in INTEGER NOT NULL DEFAULT 0, tokens_out INTEGER NOT NULL DEFAULT 0, input_hash TEXT, output_hash TEXT,
   form TEXT, receipt_hash TEXT, refund_tx TEXT, refunded INTEGER, model_id TEXT,
   parent TEXT, sub_paid INTEGER NOT NULL DEFAULT 0, may_hire TEXT, rev INTEGER, tap TEXT,
-  take INTEGER NOT NULL DEFAULT 0, asked TEXT, follows TEXT, thread TEXT, test INTEGER, steps TEXT, learned TEXT);
+  take INTEGER NOT NULL DEFAULT 0, asked TEXT, follows TEXT, thread TEXT, test INTEGER, steps TEXT, learned TEXT, code_notes TEXT);
 -- runs.take is the part of cost set aside for the fee on the price (src/take.js), 0 for an agent built before it.
 -- runs.asked and runs.follows are for follow-ups (src/follow.js): the request as sent, kept a day beside the answer, the run this one followed, and what the agent was shown of the earlier exchange.
 CREATE INDEX IF NOT EXISTS runs_parent ON runs (parent);

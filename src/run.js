@@ -1194,6 +1194,14 @@ export async function work(env, agent, spec, payer, input, run) {
           const before = { ...fromCode }, can = spec.tools.some((t) => CODE_TOOLS.includes(t));
           const r = await paidTool(CODE_COST, async () => ({ cost: CODE_COST, text: await runCode(env, args, deadline - Date.now() - 15_000, can ? codeTool : null) }));
           content = r ? r.text : 'This run does not have the budget left to run code. Answer with what you have.';
+          // A program that failed is marked on the run's record of steps, and its error is kept (privately, with the run)
+          // so that a fault in how agents are told to write code can be found. The error is the sandbox's, not the customer's text.
+          const bad = /It stopped with an error: ([A-Za-z]*)/.exec(content)?.[1] ?? (/The code did not run:/.test(content) ? 'did not load' : /did not finish in time/.test(content) ? 'timed out' : null);
+          if (bad != null) {
+            trace[trace.length - 1] = 'run_code (failed: ' + (bad || 'error') + ')';
+            const why = (/(?:It stopped with an error|The code did not run): ([^\n<]*)/.exec(content)?.[1] || bad).slice(0, 160);
+            await env.DB.prepare("UPDATE runs SET code_notes = substr(COALESCE(code_notes, '') || ? || char(10), 1, 800) WHERE id = ?").bind(why, run.id).run().catch(() => {});
+          }
           // What the code called goes on the run's record of tools used, beside the code itself.
           for (const k of Object.keys(fromCode)) { const n = fromCode[k] - (before[k] || 0); if (n > 0) trace.push(('run_code > ' + k + (n > 1 ? ' x' + n : '')).slice(0, 60)); }
         }

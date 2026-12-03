@@ -335,7 +335,7 @@ async function pageAgent() {
     A = r.data.agent; const s = A.stats || {};
     document.title = A.name + ' · Zero Lux';
     $('#name').textContent = A.name; $('#tag').textContent = A.tagline || A.job;
-    $('#chips').replaceChildren(el('span', { class: 'chip hot', text: usd(A.price) + ' a call in USDG' }), el('span', { class: 'chip', text: A.model + ' model' }), ...(A.guard ? [el('a', { class: 'chip', href: '/guard/' + A.guard.address, text: 'Quantum-safe owner' })] : []), ...(A.learns ? [el('span', { class: 'chip', text: (A.own_skills || []).length ? 'Has written ' + A.own_skills.length + (A.own_skills.length === 1 ? ' skill' : ' skills') + ' for itself' : 'Learns from its runs' })] : []), ...(A.test_score && A.test_score.checked ? [el('span', { class: 'chip', text: 'Passes ' + A.test_score.passed + ' of ' + A.test_score.of + ' of its tests' })] : []), ...(A.fee_discount ? [el('span', { class: 'chip', text: 'Fee ' + A.fee_bps / 100 + '% · built with $LUX locked' })] : []), ...(A.price_fee_bps ? [el('span', { class: 'chip', text: A.price_fee_bps / 100 + '% of price to Zero Lux' })] : []), ...A.tools.map((t) => el('span', { class: 'chip', text: cfg.tools[t] })), ...(A.identity ? [el('span', { class: 'chip', text: 'ERC-8004 #' + A.identity })] : []), ...(A.connections || []).map((c) => el('span', { class: 'chip', text: 'Own tools: ' + c.name + ' · ' + c.tools.length })), ...(A.revision > 1 ? [el('span', { class: 'chip', text: 'Version ' + A.revision })] : []), ...(A.status !== 'live' ? [el('span', { class: 'chip', text: 'Off the line' })] : []));
+    $('#chips').replaceChildren(el('span', { class: 'chip hot', text: usd(A.price) + ' a call in USDG' }), el('span', { class: 'chip', text: A.model + ' model' }), ...(A.harness ? [el('span', { class: 'chip', text: 'New harness' })] : []), ...(A.guard ? [el('a', { class: 'chip', href: '/guard/' + A.guard.address, text: 'Quantum-safe owner' })] : []), ...(A.learns ? [el('span', { class: 'chip', text: (A.own_skills || []).length ? 'Has written ' + A.own_skills.length + (A.own_skills.length === 1 ? ' skill' : ' skills') + ' for itself' : 'Learns from its runs' })] : []), ...(A.test_score && A.test_score.checked ? [el('span', { class: 'chip', text: 'Passes ' + A.test_score.passed + ' of ' + A.test_score.of + ' of its tests' })] : []), ...(A.fee_discount ? [el('span', { class: 'chip', text: 'Fee ' + A.fee_bps / 100 + '% · built with $LUX locked' })] : []), ...(A.price_fee_bps ? [el('span', { class: 'chip', text: A.price_fee_bps / 100 + '% of price to Zero Lux' })] : []), ...A.tools.map((t) => el('span', { class: 'chip', text: cfg.tools[t] })), ...(A.identity ? [el('span', { class: 'chip', text: 'ERC-8004 #' + A.identity })] : []), ...(A.connections || []).map((c) => el('span', { class: 'chip', text: 'Own tools: ' + c.name + ' · ' + c.tools.length })), ...(A.revision > 1 ? [el('span', { class: 'chip', text: 'Version ' + A.revision })] : []), ...(A.status !== 'live' ? [el('span', { class: 'chip', text: 'Off the line' })] : []));
     if (A.rating?.count) $('#chips').prepend(el('span', { class: 'chip hot', text: stars(A.rating) + (A.rating.count === 1 ? ' review' : ' reviews') }));
     if (A.free_sample) $('#chips').append(el('span', { class: 'chip', text: 'Free sample' }));
     if (A.verified_only) $('#chips').append(el('span', { class: 'chip hot', text: 'Verified agents only' }));
@@ -390,6 +390,30 @@ async function pageAgent() {
     };
     const lessonRow = (l) => { const b = el('button', { class: 'lforget', type: 'button', text: 'Remove', title: 'The owner can remove a lesson' }), row = el('p', { class: 'note lesson' }, '· ' + l.text + ' ', l.id ? b : ''); b.addEventListener('click', () => forget(l, row, b)); return row; };
     $('#lessons-view')?.replaceChildren(...(A.learns ? [el('p', { class: 'lbl', text: 'Lessons it wrote for itself from its own runs' }), ...(learnt.length ? learnt.map(lessonRow) : [el('p', { class: 'note', text: 'None yet. It writes one when a run teaches it something.' })])] : []));
+    // The harness, for its owner: what this agent could still switch on, in one signed change (the same one the edit form makes).
+    if ($('#upbox') && A.upgrade && A.status !== 'retired') {
+      const U = A.upgrade, parts = [U.code ? 'write programs that use its own tools, so a job with many lookups is done in one step' : '', U.learn ? 'learn from its runs: keep lessons, and write itself skills it reuses' : ''].filter(Boolean);
+      $('#up-what').textContent = 'This agent can do more. Upgrading lets it ' + parts.join(', and ') + '.';
+      $('#up-cost').textContent = 'What it costs, from each run\'s own budget: ' + [U.code ? 'about a fifth of a cent for each program it runs' : '', U.learn ? 'one look back after a run' + (U.smart ? ', which on this model is a few cents and comes out of your profit on that run' : ', a fraction of a cent on this model') : ''].filter(Boolean).join('; ') + '. Lessons and skills are public on this page, and you can remove any of them. To change it back, use Edit below.';
+      const mineToo = () => { try { eth()?.request({ method: 'eth_accounts' }).then((got) => { if ((got || []).some((w) => String(w).toLowerCase() === ownerKey(A)) || location.hash === '#upgrade') $('#upbox').hidden = false; }).catch(() => {}); } catch {} if (location.hash === '#upgrade') $('#upbox').hidden = false; };
+      mineToo();
+      $('#up-go').onclick = async () => {
+        const b = $('#up-go'), say = (t, cls = 'err') => { $('#up-err').className = cls; $('#up-err').textContent = t; };
+        b.disabled = true;
+        try {
+          const from = await connect();
+          if (from.toLowerCase() !== ownerKey(A)) throw new Error('Connect the wallet that owns this agent (' + short(A.owner) + ').');
+          const want = { ...(U.code ? { tools: [...A.tools, 'run_code'] } : {}), ...(U.learn ? { learn: true } : {}) }, path = '/api/agents/' + id + '/spec';
+          const first = await api(path, { prepare: true, ...want });
+          if (!first.ok) throw new Error(first.data.error || 'That did not go through. Try again.');
+          const asHex = '0x' + [...new TextEncoder().encode(first.data.message)].map((v) => v.toString(16).padStart(2, '0')).join('');
+          const signature = await eth().request({ method: 'personal_sign', params: [asHex, from] });
+          const r = await api(path, { ...want, revision: first.data.revision, time: first.data.time, signature });
+          if (!r.ok) throw new Error(r.data.error || 'That did not go through. Try again.');
+          say('Upgraded. This agent now runs on the new harness.', 'ok'); b.remove(); setTimeout(() => location.reload(), 1500);
+        } catch (x) { b.disabled = false; say(explain(x)); }
+      };
+    }
     // Skills it wrote for itself (src/ownskills.js): whole methods kept from its own runs, each open to read.
     const wrote = A.own_skills || [];
     const ownRow = (k) => {
@@ -1292,7 +1316,7 @@ async function pageDashboard() {
           err(`Sent: ${usd(String(ready))} from ${a.name} to ${short(D.owner)}. Transaction ${short(h)}. The figures here catch up within about a minute.`, 'ok'); setTimeout(() => load(D.owner), 65_000);
         } catch (e) { err(explain(e)); w.disabled = false; }
       });
-      return el('tr', {}, td(el('a', { href: '/a/' + a.id, text: a.name })), td(el('span', { class: 'st', text: a.status === 'live' ? 'Live' : a.status === 'paused' ? 'Paused' : a.status === 'retired' ? 'Retired' : a.status })), td(usd(a.price), 'num'), td(String(a.runs), 'num'), td(usd(s.income), 'num'), td(usd(s.profit), 'num'), td(usd(String(ready)), 'num'), td(w));
+      return el('tr', {}, td(el('span', {}, el('a', { href: '/a/' + a.id, text: a.name }), a.upgrade && a.status !== 'retired' ? el('a', { class: 'chip', href: '/a/' + a.id + '#upgrade', style: 'margin-left:8px', text: 'Upgrade' }) : a.harness ? el('span', { class: 'chip', style: 'margin-left:8px', text: 'New harness' }) : '')), td(el('span', { class: 'st', text: a.status === 'live' ? 'Live' : a.status === 'paused' ? 'Paused' : a.status === 'retired' ? 'Retired' : a.status })), td(usd(a.price), 'num'), td(String(a.runs), 'num'), td(usd(s.income), 'num'), td(usd(s.profit), 'num'), td(usd(String(ready)), 'num'), td(w));
     }));
     $('#d-cust').replaceChildren(...(D.customers.length ? D.customers.map((c) => el('tr', {}, td(el('span', { class: 'who' }, who(c))), td(String(c.runs), 'num'), td(usd(c.paid), 'num'), td(String(c.agents), 'num'), td(stamp(c.last)))) : [el('tr', {}, el('td', { colspan: '5', class: 'note', text: 'No paid runs yet.' }))]));
     $('#d-recent').replaceChildren(...(D.recent.length ? D.recent.map((r) => el('tr', {}, td(stamp(r.created_at)), td(el('a', { href: '/a/' + r.agent_id, text: r.agent || '#' + r.agent_id })), td(el('span', { class: 'who' }, who(r))), td(usd(r.paid), 'num'), td((OUT[r.outcome] || r.status) + (r.stars ? ' · ' + '★'.repeat(r.stars) : '')), td(r.has_receipt ? el('a', { href: '/api/runs/' + r.run, target: '_blank', rel: 'noopener', text: 'Receipt' }) : ''))) : [el('tr', {}, el('td', { colspan: '6', class: 'note', text: 'No paid runs yet.' }))]));

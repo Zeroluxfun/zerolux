@@ -102,3 +102,14 @@ test('the parts share what is left: a worker stops when its share is spent, and 
   // (a smart model costs far more a token, so the same room buys much less)
   try { const out = await work(e, { id: 7 }, { ...SPEC, model: 'smart' }, PAYER, 'x'.repeat(90_000), { id: ID, room: 160_000 }).catch((x) => String(x.message)); assert.equal(split, 0); assert.match(String(out), /Did it alone|out of budget/); } finally { m.done(); }
 });
+
+test('a program that fails is marked on the run\'s steps and its error kept with the run', async () => {
+  const e = env(); start(e);
+  const LOADER = { get: () => ({ getEntrypoint: () => ({ run: async () => ({ ok: false, error: 'ReferenceError: rows is not defined', printed: '' }) }) }) };
+  let n = 0; const m = model(async () => (n++ === 0 ? call('run_code', { code: 'return rows' }) : n === 2 ? say('Could not total them.') : say('{"ok": true}')));
+  try {
+    await work({ ...e, LOADER }, { id: 7 }, { ...SPEC, tools: ['calculate', 'run_code'] }, PAYER, 'Total these.', { id: ID, room: 5_000_000 });
+    const row = e.DB.raw.prepare('SELECT steps, code_notes FROM runs WHERE id = ?').get(ID);
+    assert.deepEqual(JSON.parse(row.steps), ['run_code (failed: ReferenceError)']); assert.equal(row.code_notes, 'ReferenceError: rows is not defined\n');
+  } finally { m.done(); }
+});
