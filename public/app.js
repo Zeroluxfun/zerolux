@@ -43,6 +43,8 @@ async function connect() {
   }
   return account;
 }
+// Whose signature counts as the owner's: for an agent behind a guard (/guard), the guard's ordinary key.
+const ownerKey = (A) => String((A.guard && A.guard.controller) || A.owner).toLowerCase();
 const sendTx = (from, to, data) => eth().request({ method: 'eth_sendTransaction', params: [{ from, to, data }] });
 const explain = (e) => (e?.code === 4001 ? 'You declined it in your wallet.' : e?.message || 'Something went wrong.');
 
@@ -333,7 +335,7 @@ async function pageAgent() {
     A = r.data.agent; const s = A.stats || {};
     document.title = A.name + ' · Zero Lux';
     $('#name').textContent = A.name; $('#tag').textContent = A.tagline || A.job;
-    $('#chips').replaceChildren(el('span', { class: 'chip hot', text: usd(A.price) + ' a call in USDG' }), el('span', { class: 'chip', text: A.model + ' model' }), ...(A.learns ? [el('span', { class: 'chip', text: (A.own_skills || []).length ? 'Has written ' + A.own_skills.length + (A.own_skills.length === 1 ? ' skill' : ' skills') + ' for itself' : 'Learns from its runs' })] : []), ...(A.test_score && A.test_score.checked ? [el('span', { class: 'chip', text: 'Passes ' + A.test_score.passed + ' of ' + A.test_score.of + ' of its tests' })] : []), ...(A.fee_discount ? [el('span', { class: 'chip', text: 'Fee ' + A.fee_bps / 100 + '% · built with $LUX locked' })] : []), ...(A.price_fee_bps ? [el('span', { class: 'chip', text: A.price_fee_bps / 100 + '% of price to Zero Lux' })] : []), ...A.tools.map((t) => el('span', { class: 'chip', text: cfg.tools[t] })), ...(A.identity ? [el('span', { class: 'chip', text: 'ERC-8004 #' + A.identity })] : []), ...(A.connections || []).map((c) => el('span', { class: 'chip', text: 'Own tools: ' + c.name + ' · ' + c.tools.length })), ...(A.revision > 1 ? [el('span', { class: 'chip', text: 'Version ' + A.revision })] : []), ...(A.status !== 'live' ? [el('span', { class: 'chip', text: 'Off the line' })] : []));
+    $('#chips').replaceChildren(el('span', { class: 'chip hot', text: usd(A.price) + ' a call in USDG' }), el('span', { class: 'chip', text: A.model + ' model' }), ...(A.guard ? [el('a', { class: 'chip', href: '/guard/' + A.guard.address, text: 'Quantum-safe owner' })] : []), ...(A.learns ? [el('span', { class: 'chip', text: (A.own_skills || []).length ? 'Has written ' + A.own_skills.length + (A.own_skills.length === 1 ? ' skill' : ' skills') + ' for itself' : 'Learns from its runs' })] : []), ...(A.test_score && A.test_score.checked ? [el('span', { class: 'chip', text: 'Passes ' + A.test_score.passed + ' of ' + A.test_score.of + ' of its tests' })] : []), ...(A.fee_discount ? [el('span', { class: 'chip', text: 'Fee ' + A.fee_bps / 100 + '% · built with $LUX locked' })] : []), ...(A.price_fee_bps ? [el('span', { class: 'chip', text: A.price_fee_bps / 100 + '% of price to Zero Lux' })] : []), ...A.tools.map((t) => el('span', { class: 'chip', text: cfg.tools[t] })), ...(A.identity ? [el('span', { class: 'chip', text: 'ERC-8004 #' + A.identity })] : []), ...(A.connections || []).map((c) => el('span', { class: 'chip', text: 'Own tools: ' + c.name + ' · ' + c.tools.length })), ...(A.revision > 1 ? [el('span', { class: 'chip', text: 'Version ' + A.revision })] : []), ...(A.status !== 'live' ? [el('span', { class: 'chip', text: 'Off the line' })] : []));
     if (A.rating?.count) $('#chips').prepend(el('span', { class: 'chip hot', text: stars(A.rating) + (A.rating.count === 1 ? ' review' : ' reviews') }));
     if (A.free_sample) $('#chips').append(el('span', { class: 'chip', text: 'Free sample' }));
     if (A.verified_only) $('#chips').append(el('span', { class: 'chip hot', text: 'Verified agents only' }));
@@ -376,7 +378,7 @@ async function pageAgent() {
       b.disabled = true;
       try {
         const from = await connect();
-        if (from.toLowerCase() !== A.owner.toLowerCase()) throw new Error('Only the wallet that owns this agent (' + short(A.owner) + ') can remove ' + (kind === 'lessons' ? 'a lesson' : 'a skill') + '.');
+        if (from.toLowerCase() !== ownerKey(A)) throw new Error('Only the wallet that owns this agent (' + short(A.owner) + ') can remove ' + (kind === 'lessons' ? 'a lesson' : 'a skill') + '.');
         const path = '/api/agents/' + id + '/' + kind + '/' + l.id + '/forget', first = await api(path, { prepare: true });
         if (!first.ok) throw new Error(first.data.error || 'That did not go through. Try again.');
         const asHex = '0x' + [...new TextEncoder().encode(first.data.message)].map((v) => v.toString(16).padStart(2, '0')).join('');
@@ -605,7 +607,7 @@ async function pageAgent() {
       e.preventDefault(); const b = $('#vo-save'); b.disabled = true; vsay('');
       try {
         const from = await connect();
-        if (from.toLowerCase() !== A.owner.toLowerCase()) throw new Error('Connect the wallet that owns this agent (' + short(A.owner) + ').');
+        if (from.toLowerCase() !== ownerKey(A)) throw new Error('Connect the wallet that owns this agent (' + short(A.owner) + ').');
         const path = '/api/agents/' + id + '/verified', want = { required: $('#vo-on').checked };
         const first = await api(path, { prepare: true, ...want });
         if (!first.ok) throw new Error(first.data.error || 'That did not go through. Try again.');
@@ -629,7 +631,7 @@ async function pageAgent() {
       e.preventDefault(); const b = $('#cp-save'); b.disabled = true; csay('');
       try {
         const from = await connect();
-        if (from.toLowerCase() !== A.owner.toLowerCase()) throw new Error('Connect the wallet that owns this agent (' + short(A.owner) + ').');
+        if (from.toLowerCase() !== ownerKey(A)) throw new Error('Connect the wallet that owns this agent (' + short(A.owner) + ').');
         const path = '/api/agents/' + id + '/copying', want = { allow: $('#cp-on').checked };
         const first = await api(path, { prepare: true, ...want });
         if (!first.ok) throw new Error(first.data.error || 'That did not go through. Try again.');
@@ -662,7 +664,7 @@ async function pageAgent() {
       e.preventDefault(); const b = $('#tf-save'); b.disabled = true; terr('');
       try {
         const from = await connect();
-        if (from.toLowerCase() !== A.owner.toLowerCase()) throw new Error('Connect the wallet that owns this agent (' + short(A.owner) + ').');
+        if (from.toLowerCase() !== ownerKey(A)) throw new Error('Connect the wallet that owns this agent (' + short(A.owner) + ').');
         const tests = [...$('#tf-rows').children].map((r) => ({ ask: r.querySelector('textarea').value, expect: r.querySelector('input').value })).filter((t) => t.ask.trim() || t.expect.trim());
         const path = '/api/agents/' + id + '/tests', first = await api(path, { prepare: true, tests });
         if (!first.ok) throw new Error(first.data.error || 'That did not go through. Try again.');
@@ -686,7 +688,7 @@ async function pageAgent() {
       e.preventDefault(); const b = $('#sm-save'); b.disabled = true; ssay('');
       try {
         const from = await connect();
-        if (from.toLowerCase() !== A.owner.toLowerCase()) throw new Error('Connect the wallet that owns this agent (' + short(A.owner) + ').');
+        if (from.toLowerCase() !== ownerKey(A)) throw new Error('Connect the wallet that owns this agent (' + short(A.owner) + ').');
         const want = { on: $('#sm-on').checked, per_day: Number($('#sm-day').value) };
         let code = null; try { code = localStorage.getItem('zl-credit'); } catch {}
         if (want.on && !/^[0-9a-f]{64}$/.test(code || '')) throw new Error('Samples are paid from your Zero Lux credit. Buy credit by card first (Pay by card, above), then save again.');
@@ -917,7 +919,7 @@ async function pageAgent() {
     // A wallet already connected to this site that owns the agent gets the button beside the picture. Asking which accounts are connected opens no prompt.
     if (!ownerAsked && A.owner) {
       ownerAsked = true;
-      try { eth()?.request({ method: 'eth_accounts' }).then((got) => { if ((got || []).some((w) => String(w).toLowerCase() === A.owner.toLowerCase())) $('#face-edit').hidden = false; }).catch(() => {}); } catch {}
+      try { eth()?.request({ method: 'eth_accounts' }).then((got) => { if ((got || []).some((w) => String(w).toLowerCase() === ownerKey(A))) $('#face-edit').hidden = false; }).catch(() => {}); } catch {}
     }
   }
   // Opens the owner's section at the profile form and the file chooser, from the button beside the picture or on the new-agent notice.
@@ -956,7 +958,7 @@ async function pageAgent() {
       e.preventDefault(); const b = $('#p-save'); if (b.disabled) return; b.disabled = true; psay('');
       try {
         const from = await connect();
-        if (from.toLowerCase() !== A.owner.toLowerCase()) throw new Error('Connect the wallet that owns this agent (' + short(A.owner) + ').');
+        if (from.toLowerCase() !== ownerKey(A)) throw new Error('Connect the wallet that owns this agent (' + short(A.owner) + ').');
         const want = { tagline: $('#p-tag').value, x: $('#p-x').value, site: $('#p-site').value };
         let tag; // how the picture is named in the words to sign
         if (typeof pPhoto === 'string') {
@@ -996,7 +998,7 @@ async function pageAgent() {
       e.preventDefault(); const b = $('#e-save'); if (b.disabled) return; b.disabled = true; esay('');
       try {
         const from = await connect();
-        if (from.toLowerCase() !== A.owner.toLowerCase()) throw new Error('Connect the wallet that owns this agent (' + short(A.owner) + ').');
+        if (from.toLowerCase() !== ownerKey(A)) throw new Error('Connect the wallet that owns this agent (' + short(A.owner) + ').');
         const want = { name: $('#e-name').value, input_hint: $('#e-hint').value, instructions: $('#e-instr').value, model: eModel, tools: [...eTools], price_usd: Number($('#e-price').value) };
         // Skills are sent only when one was touched. A box holding a whole SKILL.md is sent as it is and read on the other side.
         if ($('#e-learn')) want.learn = $('#e-learn').checked;
@@ -1031,8 +1033,9 @@ async function pageAgent() {
   const oerr = (t, cls = 'err') => { const e = $('#oerr'); e.className = cls; e.textContent = t; };
   async function act(fn, args) {
     try {
+      if (A.guard && fn !== 'settleLien') throw new Error('This agent is behind a guard, so its owner cannot change the wallet directly. Withdrawals are queued on its guard page: zerolux.fun/guard/' + A.guard.address);
       const from = await connect();
-      if (fn !== 'settleLien' && from.toLowerCase() !== A.owner.toLowerCase()) throw new Error('Connect the wallet that owns this agent (' + short(A.owner) + ').');
+      if (fn !== 'settleLien' && from.toLowerCase() !== ownerKey(A)) throw new Error('Connect the wallet that owns this agent (' + short(A.owner) + ').');
       const h = await sendTx(from, A.wallet, cfg.selectors[fn] + args);
       oerr('Sent. It shows here within a minute. Transaction ' + short(h), 'ok'); setTimeout(load, 65_000);
     } catch (e) { oerr(explain(e)); }
@@ -1054,7 +1057,7 @@ async function pageAgent() {
   $('#nameit')?.addEventListener('click', async () => {
     try {
       const from = await connect();
-      if (from.toLowerCase() !== A.owner.toLowerCase()) throw new Error('Connect the wallet that owns this agent (' + short(A.owner) + ').');
+      if (from.toLowerCase() !== ownerKey(A)) throw new Error('Connect the wallet that owns this agent (' + short(A.owner) + ').');
       const deadline = Math.floor(Date.now() / 1000) + 240;
       const sig = await eth().request({ method: 'eth_signTypedData_v4', params: [from, JSON.stringify({
         domain: { name: 'ERC8004IdentityRegistry', version: '1', chainId: cfg.chainId, verifyingContract: cfg.identity },

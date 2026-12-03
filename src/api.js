@@ -256,7 +256,8 @@ export async function listAgents(env) {
   await relations(env, rows);
   await profiles(env, rows); await ratings(env, rows); await samplesFor(env, rows);
   const scores = await scoresFor(env, rows); // each agent's count of its own tests passed (src/tests.js)
-  const all = rows.map((a) => ({ ...view(env, a, false), ...(scores.has(a.id) ? { test_score: scores.get(a.id) } : {}) }));
+  const guards = new Set((await env.DB.prepare('SELECT address FROM guards').all().catch(() => ({ results: [] }))).results.map((g) => g.address));
+  const all = rows.map((a) => ({ ...view(env, a, false), ...(scores.has(a.id) ? { test_score: scores.get(a.id) } : {}), ...(guards.has(String(a.owner).toLowerCase()) ? { guarded: true } : {}) }));
   // A retired agent (replaced by a newer one) leaves the floor, but what it earned still counts. So does one its owner now meters.
   const agents = all.filter((a) => a.status !== 'retired' && a.status !== 'self-run');
   const sum = (k) => all.reduce((n, a) => n + BigInt(a.stats?.[k] || 0), 0n).toString();
@@ -291,7 +292,10 @@ export async function getAgent(env, a) {
   const lessons = (await lessonsOf(env, a.id)).map((l) => ({ id: l.id, text: l.text, run: l.run_id, at: l.created_at }));
   const quality = await scoreOf(env, a); // its own tests and their latest verdicts (src/tests.js)
   const wrote = JSON.parse(a.spec).learn ? (await ownSkills(env, a.id)).map((s) => ({ id: s.id, name: s.name, description: s.description, body: s.body, run: s.run_id, uses: s.uses, version: s.rev, at: s.created_at, updated: s.updated_at })) : [];
-  return json({ agent: { ...view(env, a, true), lessons, own_skills: wrote, tests: quality.tests, test_score: quality.score }, recent: runs, reviews: await latestReviews(env, a.id) }, 200, { 'cache-control': 'private, max-age=15' });
+  // An owner that is a guard (src/guardwatch.js): the page then knows whose signature counts and where on-chain changes queue.
+  const gd = await env.DB.prepare('SELECT address, controller FROM guards WHERE address = ?').bind(String(a.owner).toLowerCase()).first().catch(() => null);
+  const guard = gd ? { guard: { address: getAddress(gd.address), controller: gd.controller ? getAddress(gd.controller) : null } } : {};
+  return json({ agent: { ...view(env, a, true), ...guard, lessons, own_skills: wrote, tests: quality.tests, test_score: quality.score }, recent: runs, reviews: await latestReviews(env, a.id) }, 200, { 'cache-control': 'private, max-age=15' });
 }
 
 // GET /card/<specHash>.json: the ERC-8004 registration file an identity points at.
