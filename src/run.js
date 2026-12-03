@@ -948,7 +948,8 @@ export async function work(env, agent, spec, payer, input, run) {
   let recalls = 0;
   // Sub-workers (src/parts.js): a run with enough to spend may split a big job into parts that work side by side.
   const longRun = (run.deadlineMs || 0) > RUN_DEADLINE_MS, maxParts = longRun ? MAX_PARTS_LONG : MAX_PARTS;
-  const maySplit = Math.floor(run.room * 0.9) >= SPLIT_MIN_ROOM;
+  // (offered when the run could pay for two workers of three calls each and still write its answer)
+  const maySplit = Math.floor(run.room * 0.9) >= Math.max(SPLIT_MIN_ROOM, Math.ceil(6 * (3_000 * rate.in + 1_200 * rate.out) + 4_000 * rate.in + 2_500 * rate.out));
   if (maySplit) tools.push(splitDef(maxParts));
   let splits = 0;
   // Only a customer's run on a wallet whose owner has listed agents gets to hire, and a hired agent never does (depth 1).
@@ -1039,7 +1040,9 @@ export async function work(env, agent, spec, payer, input, run) {
       await book(real - worst); used += real - worst;
       if (cu.prompt_tokens || cu.completion_tokens) await env.DB.prepare("UPDATE runs SET tokens_in = tokens_in + ?, tokens_out = tokens_out + ? WHERE id = ? AND status = 'running'").bind(cu.prompt_tokens || 0, cu.completion_tokens || 0, run.id).run();
       if (r.lesson) await keepLesson(env, agent.id, run.id, r.lesson);
-      if (r.skill) await keepSkill(env, agent.id, run.id, r.skill, { own, opened: openedOwn, taken: ownerNames }).catch(() => {});
+      const kept = r.skill ? await keepSkill(env, agent.id, run.id, r.skill, { own, opened: openedOwn, taken: ownerNames }).catch(() => 'not saved') : '';
+      // What came of the look back, kept with the run so an owner (or we) can see why nothing was kept. Reasons only, never the words.
+      await env.DB.prepare('UPDATE runs SET learned = ? WHERE id = ?').bind(('lesson: ' + (r.lesson ? 'kept' : 'none') + '; skill: ' + (!craft ? 'not offered (' + (trace.length < OWN_MIN_STEPS ? 'too little work' : 'budget') + ')' : kept ? kept : r.skill ? 'not kept (same name as one it has, unread)' : r.skillWhy)).slice(0, 200), run.id).run().catch(() => {});
     } catch {} // a look back that did not come back teaches nothing and costs what was set aside
     return output;
   };

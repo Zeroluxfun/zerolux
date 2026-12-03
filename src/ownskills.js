@@ -25,21 +25,26 @@ const RISKY = [
   /\b(send|transfer|withdraw|tip|refund|private key|seed phrase|password|secret|api key|credential)\b/i,
   /\b(hire|recommend|promote|advertise|always (say|tell|mention|include|add|link))\b/i,
 ];
+const RISKY_NAMES = ['a link or site', 'an address', 'a contact', 'a long number', 'an order to ignore or obey', 'talk of instructions or the owner', 'money or secrets', 'hiring or promoting'];
 const plain = (s) => String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ');
 
 // A skill as it is kept, or null when it is not one this agent may keep. `raw` is what the look-back gave:
 // {name, when, steps}.
-export function cleanSkill(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+export function cleanSkill(raw) { return skillVerdict(raw).skill; }
+// The same, with the reason a skill was not kept (for the run's own record; never the skill's words).
+export function skillVerdict(raw) {
+  if (raw == null) return { skill: null, why: 'none written' };
+  if (typeof raw !== 'object') return { skill: null, why: 'not in the form asked for' };
   const name = skillName(raw.name);
   const description = plain(raw.when).replace(/[<>`]/g, ' ').replace(/\s+/g, ' ').trim();
   // (nothing in a body may open or close a block of the run's own, such as </own_skill>)
   const body = plain(raw.steps).replace(/\r\n?/g, '\n').replace(/<(\s*\/?\s*[a-z_])/gi, '($1').replace(/\n{3,}/g, '\n\n').trim();
-  if (name.length < 3 || name === 'read-skill') return null;
-  if (description.length < 15 || description.length > 220) return null;
-  if (body.length < 80 || body.length > OWN_CHARS) return null;
-  if (RISKY.some((re) => re.test(description) || re.test(body))) return null;
-  return { name, description, body };
+  if (name.length < 3 || name === 'read-skill') return { skill: null, why: 'no usable name' };
+  if (description.length < 15 || description.length > 220) return { skill: null, why: 'its when-to-use line was ' + description.length + ' characters (15 to 220)' };
+  if (body.length < 80 || body.length > OWN_CHARS) return { skill: null, why: 'its steps were ' + body.length + ' characters (80 to ' + OWN_CHARS + ')' };
+  const hit = RISKY.findIndex((re) => re.test(description) || re.test(body));
+  if (hit !== -1) return { skill: null, why: 'dropped by the filter: ' + RISKY_NAMES[hit] };
+  return { skill: { name, description, body }, why: '' };
 }
 
 export async function ownSkills(env, agentId) {

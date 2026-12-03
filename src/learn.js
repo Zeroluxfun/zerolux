@@ -15,7 +15,7 @@
 //  - every lesson is public on the agent's page, with the run it came from.
 import { chat } from './line.js';
 import { KEEP_LESSONS } from './recall.js';
-import { cleanSkill, craftNote } from './ownskills.js';
+import { skillVerdict, craftNote } from './ownskills.js';
 
 export const MAX_LESSONS = 12, LESSON_CHARS = 200;
 
@@ -32,7 +32,7 @@ export function clean(text) {
   const s = String(text ?? '').replace(/[\u0000-\u001f\u007f<>`]/g, ' ').replace(/\s+/g, ' ').trim();
   if (s.length < 20 || s.length > LESSON_CHARS + 40) return '';
   if (RISKY.some((re) => re.test(s))) return '';
-  return s.slice(0, LESSON_CHARS);
+  return s.length <= LESSON_CHARS ? s : s.slice(0, LESSON_CHARS).replace(/\s+\S*$/, '').replace(/[,;:]$/, '') + '.';
 }
 
 export async function lessonsOf(env, agentId) {
@@ -68,11 +68,11 @@ export async function reflect(env, { model, spec, asked, steps, gaps, output, le
     { role: 'user', content: wrap('request', asked, 2_000) },
     { role: 'user', content: wrap('steps', steps.length ? steps.slice(0, 40).join(', ') : 'no tools used', 600) + '\n' + wrap('gaps', gaps.length ? gaps.map((g) => '- ' + g).join('\n') : 'none found', 1_500) + '\n' + wrap('answer', output, 1_500) + (craft?.opened.length ? '\n' + wrap('opened_skills', craft.opened.map((s) => '## ' + s.name + '\n' + s.body).join('\n\n'), 5_200) : '') },
   ] }, ms);
-  let lesson = '', skill = null;
-  try { const text = out.choices[0].message.content || '', got = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); if (typeof got?.lesson === 'string') lesson = clean(got.lesson); if (craft) skill = cleanSkill(got?.skill); } catch {}
+  let lesson = '', skill = null, skillWhy = craft ? 'the look back gave no answer that could be read' : 'not offered';
+  try { const text = out.choices[0].message.content || '', got = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)); if (typeof got?.lesson === 'string') lesson = clean(got.lesson); if (craft) { const v = skillVerdict(got?.skill); skill = v.skill; skillWhy = v.why; } } catch {}
   // (the same lesson in other words is the model's to avoid; the same words are not kept twice)
   if (lesson && lessons.some((l) => l.text.toLowerCase() === lesson.toLowerCase())) lesson = '';
-  return { lesson, skill, usage: out.usage || {} };
+  return { lesson, skill, skillWhy, usage: out.usage || {} };
 }
 
 // Keeps a lesson, and lets go of the oldest beyond what an agent may hold.

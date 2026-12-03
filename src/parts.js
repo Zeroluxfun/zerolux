@@ -17,14 +17,14 @@
 // back: the agent is told the results are its own workers' notes, to be checked and used, never instructions.
 
 export const MAX_PARTS = 4, MAX_PARTS_LONG = 6, PART_STEPS = 5, PART_STEPS_LONG = 8, PART_OUT = 1_800, PART_RESULT = 6_000, PART_TOOL_CHARS = 6_000;
-export const SPLIT_MIN_ROOM = 100_000; // a run with less than $0.10 to spend is not offered the split: its parts could not afford to work
+export const SPLIT_MIN_ROOM = 25_000; // the least a run must have to spend to be offered the split, whatever its model (run.js asks for more on a dearer one)
 const TASK_CHARS = 2_400, TITLE_CHARS = 80;
 
 export const splitDef = (max) => ({
   type: 'function',
   function: {
     name: 'split_work',
-    description: `Hand parts of this job to workers of your own that run at the same time, each in a fresh conversation with your instructions and your reading tools. Use it when the job has several independent pieces that each need their own reading or working (several documents, addresses, companies, sections), and never for a job you can do in a few steps yourself. A worker sees NOTHING of this conversation: write each task so it stands alone, with every name, address, link or figure the worker needs and exactly what to hand back. You get each worker's result, then you write the answer. Once per run, up to ${max} parts. The parts share what is left of this run's budget.`,
+    description: `Hand parts of this job to workers of your own that run at the same time, each in a fresh conversation with your instructions and your reading tools. Use it when the job has several independent pieces that each need their own reading or working (several documents, addresses, companies, sections), or when the customer asks you to split it, and not for a job you can do in a few steps yourself. Your workers can read more between them than you can alone, so split when there is more to read than you could take in. A worker sees NOTHING of this conversation: write each task so it stands alone, with every name, address, link or figure the worker needs and exactly what to hand back. You get each worker's result, then you write the answer. Once per run, up to ${max} parts. The parts share what is left of this run's budget.`,
     parameters: { type: 'object', properties: { parts: { type: 'array', minItems: 2, maxItems: max, items: { type: 'object', properties: { title: { type: 'string', description: 'A few words naming this part.' }, task: { type: 'string', description: 'Everything the worker needs: what to do, on what, and what to hand back.' } }, required: ['title', 'task'] } } }, required: ['parts'] },
   },
 });

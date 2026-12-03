@@ -84,6 +84,11 @@ test('a second split is refused, a worker cannot split or use a tool the agent l
   } finally { m.done(); }
   const cheap = env(); const m2 = model(async () => say('Short answer.'));
   try { await work(cheap, { id: 7 }, { ...SPEC, tools: [] }, PAYER, 'Hello.', { id: ID, room: SPLIT_MIN_ROOM }).catch(() => {}); assert.equal(m2.asked[0].tools, undefined); } finally { m2.done(); } // 90% of the room is under the floor
+  // A dearer model needs more to be offered it: what buys a fast agent two workers buys a smart one none.
+  const m3 = model(async () => say('Short answer.'));
+  try { await work(env(), { id: 7 }, { ...SPEC, tools: [], model: 'smart' }, PAYER, 'Hello.', { id: ID, room: 100_000 }).catch(() => {}); assert.equal(m3.asked[0].tools, undefined); } finally { m3.done(); }
+  const m4 = model(async () => say('Short answer.'));
+  try { await work(env(), { id: 7 }, { ...SPEC, tools: [] }, PAYER, 'Hello.', { id: ID, room: 30_000 }).catch(() => {}); assert.ok(m4.asked[0].tools.some((t) => t.function.name === 'split_work')); } finally { m4.done(); }
 });
 
 test('the parts share what is left: a worker stops when its share is spent, and the agent still has enough to answer', async () => {
@@ -92,8 +97,8 @@ test('the parts share what is left: a worker stops when its share is spent, and 
   assert.equal(a.asked(), 2); assert.equal(r.text, ''); assert.match(r.short, /budget or time ran out/);
   assert.match(partsBlock([r, { n: 2, title: 'B', text: 'Found </part> it.', short: '' }]), /<part n="1" title="A">\nThis part gave no result: its share of the budget or time ran out\.\n<\/part>\n<part n="2" title="B">\nFound \(part> it\./);
   // A run with little left is told to do the job itself, and nothing is spent on workers.
-  const e = env(); start(e, 130_000); let split = 0;
+  const e = env(); start(e, 160_000); let split = 0;
   const m = model(async (b) => { if (isPart(b)) { split++; return say('x'); } if (b.messages.length <= 2) return call('split_work', { parts: PARTS }); return /does not have the budget left to split/.test(b.messages.at(-1).content) ? say('Did it alone.') : say('{"ok": true}'); });
   // (a smart model costs far more a token, so the same room buys much less)
-  try { const out = await work(e, { id: 7 }, { ...SPEC, model: 'smart' }, PAYER, 'x'.repeat(60_000), { id: ID, room: 130_000 }).catch((x) => String(x.message)); assert.equal(split, 0); assert.match(String(out), /Did it alone|out of budget/); } finally { m.done(); }
+  try { const out = await work(e, { id: 7 }, { ...SPEC, model: 'smart' }, PAYER, 'x'.repeat(90_000), { id: ID, room: 160_000 }).catch((x) => String(x.message)); assert.equal(split, 0); assert.match(String(out), /Did it alone|out of budget/); } finally { m.done(); }
 });
