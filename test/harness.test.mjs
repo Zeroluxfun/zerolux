@@ -104,7 +104,7 @@ test('an agent is told its skills and opens one with read_skill', async () => {
   try {
     assert.equal(await go(env(), spec({ skills: [SKILL] })), 'The table, made the house way.');
     assert.match(m.asked[0].messages[0].content, /Your owner gave you skills[\s\S]*- risk-table: Use when the customer asks for risks from a filing\./);
-    assert.deepEqual(m.asked[0].tools.map((t) => t.function.name), ['read_skill']);
+    assert.deepEqual(m.asked[0].tools.map((t) => t.function.name).filter((n) => n !== 'split_work'), ['read_skill']);
     assert.deepEqual(m.asked[0].tools[0].function.parameters.properties.name.enum, ['risk-table']);
     const got = m.asked[1].messages.at(-1);
     assert.equal(got.role, 'tool');
@@ -117,7 +117,7 @@ test('a skill that is not there is refused by name, and an agent without skills 
   let m = model([call('read_skill', { name: 'no-such' }), say('Done.'), say('{"ok": true}')]);
   try { await go(env(), spec({ skills: [SKILL] })); assert.match(m.asked[1].messages.at(-1).content, /no skill by that name\. Yours are: risk-table/); } finally { m.done(); }
   m = model([say('Done.'), say('{"ok": true}')]);
-  try { await go(env(), spec()); assert.equal(m.asked[0].tools, undefined); assert.doesNotMatch(m.asked[0].messages[0].content, /Your owner gave you skills/); } finally { m.done(); }
+  try { await go(env(), spec()); assert.deepEqual((m.asked[0].tools || []).map((t) => t.function.name).filter((n) => n !== 'split_work'), []); assert.doesNotMatch(m.asked[0].messages[0].content, /Your owner gave you skills/); } finally { m.done(); }
 });
 
 test('a pasted SKILL.md is read into its three parts', () => {

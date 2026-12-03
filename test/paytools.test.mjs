@@ -244,7 +244,7 @@ test('a run calls a paid tool, pays for it, and the price is on the run\'s books
   const { e, m, ep, output, error, row } = await runOnce();
   assert.equal(error, undefined);
   assert.match(output, /^Result: <connected>\n\{"sharpe":1\.4,"trades":37\}\n<\/connected>$/);
-  assert.equal(m.asked[0].tools.map((t) => t.function.name).join(), 'paid_backtest');
+  assert.equal(m.asked[0].tools.map((t) => t.function.name).filter((n) => n !== 'split_work').join(), 'paid_backtest');
   assert.equal(ep.seen.length, 2); assert.equal(ep.seen[1].good, true); assert.equal(ep.seen[1].url, 'https://tools.example/backtest?symbol=TSLA&days=30');
   const [p] = rows(e);
   assert.equal(p.status, 'delivered'); assert.equal(p.amount, 30_000); assert.equal(p.run, '0xrun'); assert.equal(p.agent_id, 7);
@@ -261,7 +261,7 @@ test('a run with too little budget left does not pay, and says so to the agent',
 
 test('a run whose payment is not held is not offered paid tools at all', async () => {
   const { m, ep, error } = await runOnce({ pays: false });
-  assert.equal(m.asked[0].tools, undefined); assert.equal(ep.seen.length, 0);
+  assert.deepEqual((m.asked[0].tools || []).map((t) => t.function.name).filter((n) => n !== 'split_work'), []); assert.equal(ep.seen.length, 0);
   assert.equal(error, undefined); // the model asked for a tool that does not exist and was told so
 });
 
