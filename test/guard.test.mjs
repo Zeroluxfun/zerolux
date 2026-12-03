@@ -74,3 +74,13 @@ test('the site takes a guarded wallet\'s signed message from the guard\'s contro
   assert.equal(await guardSigned({ readContract: async () => '0x' + '0'.repeat(40) }, guard, message, await ctrl.signMessage({ message })), false);
   assert.equal(await guardSigned(guarded, guard, message, '0x1234'), false);
 });
+
+test('the browser bundle derives the same keys, digests and signatures as the tool it was built from', async () => {
+  const web = await import('../public/guardlib.js');
+  assert.equal(web.keyHash(seed, salt, 0), keyHash(seed, salt, 0)); assert.equal(web.keyHash(seed, salt, 3), keyHash(seed, salt, 3));
+  const args = { target: guard, value: 5n, data: '0x1234', minGas: 400000n };
+  const a = web.recovery(seed, base, 'execute', args), b = recovery(seed, base, 'execute', args);
+  assert.equal(a.digest, b.digest); assert.equal(a.nextKey, b.nextKey); assert.deepEqual(a.signature, b.signature);
+  assert.equal(web.verify(keyHash(seed, salt, 0), b.digest, b.signature), true);
+  const { GUARD_BYTECODE } = await import('../sdk/guard-bytecode.js'); assert.equal(web.GUARD_BYTECODE, GUARD_BYTECODE);
+});

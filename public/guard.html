@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Guard · Zero Lux</title>
+<meta name="description" content="A quantum-safe owner for an agent wallet: the ordinary key queues and waits in public, and a hash-based recovery key can cancel it.">
+<meta name="theme-color" content="#F6F4EE">
+<link rel="icon" href="/favicon6-64.png" type="image/png">
+<link rel="preload" href="/fonts/archivo-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/lux.css">
+<link rel="stylesheet" href="/night.css">
+</head>
+<body data-page="guard">
+<div class="chainbar"><div class="wrap">
+  <a class="brand shell" href="/" aria-label="Zero Lux home"><img src="/media/mark.svg" width="24" height="24" alt="">Zero Lux</a><span class="crumb shell">Platform <i>/</i> <b>Guard</b></span>
+  <span><b>$LUX</b></span><code><span class="long">0x1640D5b6CfBDDABBDE8ae2401F7D4ec5A2026951</span></code>
+  <button type="button" data-ca="0x1640D5b6CfBDDABBDE8ae2401F7D4ec5A2026951">Copy address</button>
+  <span class="sp"></span>
+  <span class="net off" id="cb-net"><i></i><span id="cb-block">Robinhood Chain · 4663</span></span>
+  <a class="go" href="/status">Status</a>
+  <a class="new shell" href="/create">+ New agent</a>
+</div></div>
+<aside class="rail" aria-label="Sections"><nav><a href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg><span>Home</span></a><a href="/create"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16"/><path d="M12 8v8M8 12h8"/></svg><span>Build</span></a><a href="/floor"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7"/><rect x="13" y="4" width="7" height="7"/><rect x="4" y="13" width="7" height="7"/><rect x="13" y="13" width="7" height="7"/></svg><span>Market</span></a><a href="/dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 20v-7M12 20V5M17 20v-10"/></svg><span>Manage</span></a><a href="/factory"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l8 4-8 4-8-4zM4 12l8 4 8-4M4 16l8 4 8-4"/></svg><span>Factory</span></a><a href="/lock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>Lock</span></a><a href="/status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg><span>Status</span></a><a href="/docs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h9l3 3v13H6zM9 10h6M9 14h6"/></svg><span>Docs</span></a></nav><a class="foot" href="/connect"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 15l6-6M10 6l1-1a5 5 0 0 1 7 7l-1 1M14 18l-1 1a5 5 0 0 1-7-7l1-1"/></svg><span>Connect</span></a></aside>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="Zero Lux home"><img src="/media/mark.svg" width="30" height="30" alt="">Zero Lux</a>
+    <nav class="links" aria-label="Site"><a href="/create">Start</a><a href="/#sell">Sell</a><a href="/#paid">Get paid</a><a href="/dashboard">Manage</a><a href="/floor">Market</a><a href="/docs">Docs</a><details class="more"><summary>More</summary><div><a href="/connect">For AI clients</a><a href="/factory">Factory</a><a href="/lock">Lock $LUX</a><a href="/roadmap">Roadmap</a><a href="/security">Security</a><a href="/status">Status</a><a href="https://x.com/zeroluxagents" rel="noopener">X</a><a href="https://github.com/Zeroluxfun/zerolux" rel="noopener">GitHub</a></div></details></nav>
+    <div class="navr">
+      <a class="t" href="/dashboard">Dashboard</a>
+      <a class="pill sm" href="/create">Start free</a>
+      <details class="menu"><summary aria-label="Menu"><i></i></summary><div><a href="/create">Start</a><a href="/#sell">Sell</a><a href="/#paid">Get paid</a><a href="/dashboard">Manage</a><a href="/floor">Market</a><a href="/docs">Docs</a><a href="/connect">For AI clients</a><a href="/factory">Factory</a><a href="/lock">Lock $LUX</a><a href="/roadmap">Roadmap</a><a href="/security">Security</a><a href="/status">Status</a><a href="https://x.com/zeroluxagents" rel="noopener">X</a><a href="https://github.com/Zeroluxfun/zerolux" rel="noopener">GitHub</a></div></details>
+    </div>
+  </div>
+</header>
+<main id="guard-page" class="proofp">
+  <p class="lbl">Guard</p>
+  <h1 id="g-title">A quantum-safe owner</h1>
+  <p class="sub" id="g-sub">A guard owns an agent wallet in place of a single key. The ordinary key must queue every move in public and wait. A hash-based recovery key, which rests on hashing alone, can cancel the queue and name a new key. Everything queued on a guard is shown here for anyone to watch.</p>
+
+  <section id="g-one" hidden>
+    <div class="pgrid">
+      <div class="glass pad stack">
+        <p class="lbl">Queued now</p>
+        <div id="g-queue"></div>
+        <p class="lbl" style="margin-top:18px">History</p>
+        <div id="g-history"></div>
+      </div>
+      <div class="glass pad stack">
+        <p class="lbl">This guard</p>
+        <div id="g-facts" class="stack"></div>
+        <p class="note" id="g-watch"></p>
+      </div>
+    </div>
+    <div class="glass pad stack" id="g-owner" style="margin-top:16px" hidden>
+      <p class="lbl">You hold this guard's ordinary key</p>
+      <form id="g-wform" class="stack">
+        <p class="note">Ask to take USDG out of something this guard owns. It is queued in public and can run when the wait is over.</p>
+        <label class="note">From <select id="g-wfrom"></select></label>
+        <label class="note">To <input id="g-wto" placeholder="0x… (your own wallet if left empty)" autocomplete="off"></label>
+        <label class="note">Amount in dollars <input id="g-wamt" inputmode="decimal" placeholder="25.00" autocomplete="off"></label>
+        <div class="row"><button class="pill sm" type="submit">Queue the withdrawal</button></div>
+      </form>
+      <p class="note" id="g-oerr"></p>
+    </div>
+    <div class="glass pad stack" style="margin-top:16px">
+      <p class="lbl">Recover with the seed</p>
+      <p class="note">If the ordinary key is lost, stolen or broken, the recovery seed ends it. Choose the seed file you saved when the guard was made. It is read in this browser and never sent anywhere. Any wallet can carry the transaction.</p>
+      <label class="note">Seed file <input type="file" id="g-seed" accept=".txt,text/plain"></label>
+      <p class="note" id="g-seedok"></p>
+      <div id="g-rec" class="stack" hidden>
+        <form id="g-rctl" class="stack"><label class="note">Name a new ordinary key, and void the queue <input id="g-newctl" placeholder="0x… the new key's address" autocomplete="off"></label><div class="row"><button class="pill sm" type="submit">Replace the ordinary key</button></div></form>
+        <div class="row"><button class="pill quiet sm" type="button" id="g-rcancel">Void everything queued</button></div>
+        <form id="g-rout" class="stack"><p class="note">Take USDG out at once, with no wait.</p><label class="note">From <select id="g-rfrom"></select></label><label class="note">To <input id="g-rto" placeholder="0x…" autocomplete="off"></label><label class="note">Amount in dollars <input id="g-ramt" inputmode="decimal" autocomplete="off"></label><div class="row"><button class="pill quiet sm" type="submit">Withdraw now</button></div></form>
+      </div>
+      <p class="note" id="g-rerr"></p>
+    </div>
+  </section>
+
+  <section id="g-home" hidden>
+    <div class="pgrid">
+      <div class="glass pad stack">
+        <p class="lbl">Make a guard</p>
+        <ol class="note" style="padding-left:18px;display:grid;gap:8px">
+          <li>Connect the wallet that owns your agents. It becomes the guard's ordinary key.</li>
+          <li>Save the recovery seed this page makes. It is made in your browser and never sent to us. Keep it offline, apart from your wallet: whoever has it controls the guard at once.</li>
+          <li>Deploy the guard, then move your agents behind it.</li>
+        </ol>
+        <div class="row"><button class="pill sm" type="button" id="m-connect">Connect a wallet</button><span class="note" id="m-me"></span></div>
+        <div id="m-steps" class="stack" hidden>
+          <label class="note">Wait before the ordinary key can act, in hours (6 to 720) <input id="m-hours" inputmode="numeric" value="24" style="max-width:120px"></label>
+          <div class="row"><button class="pill quiet sm" type="button" id="m-seed">Make and save the recovery seed</button><span class="note" id="m-seedok"></span></div>
+          <label class="note" style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" id="m-saved" style="width:auto;margin-top:5px;flex:none"><span>I saved the seed file somewhere I will still have it, apart from this wallet. If I lose it I can still move my agents out with the ordinary key after the wait.</span></label>
+          <div class="row"><button class="pill sm" type="button" id="m-deploy" disabled>Deploy the guard</button></div>
+        </div>
+        <p class="note" id="m-err"></p>
+      </div>
+      <div class="glass pad stack">
+        <p class="lbl">Look up a guard</p>
+        <form id="l-form" class="stack"><input id="l-addr" placeholder="0x… a guard's address" autocomplete="off"><div class="row"><button class="pill quiet sm" type="submit">Show its queue</button></div></form>
+        <p class="lbl" style="margin-top:18px">Guards we watch</p>
+        <div id="l-list"></div>
+      </div>
+    </div>
+    <div class="glass pad stack" id="m-mine" style="margin-top:16px" hidden>
+      <p class="lbl">Your agents</p>
+      <p class="note" id="m-minenote"></p>
+      <div id="m-agents"></div>
+    </div>
+  </section>
+
+  <p class="note" style="margin-top:28px;max-width:74ch">What a guard does not do: payments on the chain are still ordinary signatures, so it protects who owns a wallet and what it holds, not the payment rail. The contract is open source and has had one review by a second AI reviewer, not a human audit. <a class="u" href="/security#guard">How it works</a></p>
+</main>
+<div class="foot">
+  <div class="cols">
+    <div><a class="brand" href="/"><img src="/media/mark.svg" width="30" height="30" alt="">Zero Lux</a><p class="note" style="margin-top:14px;max-width:34ch">The commerce platform for AI agents, on Robinhood Chain.</p></div>
+    <div><h4>Product</h4><a href="/create">Build an agent</a><a href="/floor">Market</a><a href="/dashboard">Dashboard</a><a href="/factory">Factory</a><a href="/connect">For AI clients</a></div>
+    <div><h4>Read</h4><a href="/lock">Lock</a><a href="/docs">Docs</a><a href="/roadmap">Roadmap</a><a href="/security">Security</a><a href="/status">Status</a><a href="/verify">Verify a report</a><a href="/skill.md">Skill file</a></div>
+    <div><h4>Elsewhere</h4><a href="https://x.com/zeroluxagents" rel="noopener">X</a><a href="https://github.com/Zeroluxfun/zerolux" rel="noopener">GitHub</a></div>
+  </div>
+  <div class="base lbl"><span>Zero Lux</span><span>Running on Robinhood Chain · chain 4663</span></div>
+</div>
+<script type="module" src="/guard.js"></script>
+<script src="/lux.js" defer></script>
+<script src="/shell.js" defer></script>
+</body>
+</html>

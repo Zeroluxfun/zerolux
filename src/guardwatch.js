@@ -21,6 +21,7 @@ const events = parseAbi([
   'event RecoveryRan(address indexed target, uint256 value, bytes data, bool ok)',
 ]);
 const ownerAbi = parseAbi(['function owner() view returns (address)', 'function controller() view returns (address)']);
+const guardAbi = parseAbi(['function controller() view returns (address)', 'function delay() view returns (uint32)', 'function keyNumber() view returns (uint64)', 'function recoveryKey() view returns (bytes32)', 'function salt() view returns (bytes32)', 'function epoch() view returns (uint64)']);
 // The calls an owner makes, so an alert can say what was asked for in words.
 const known = parseAbi([
   'function withdraw(address token, address to, uint256 amount)', 'function transferOwnership(address to)', 'function acceptOwnership()',
@@ -55,7 +56,7 @@ export function sayEvent(g, name, a) {
   return null;
 }
 
-const guardsOf = async (env) => (await env.DB.prepare('SELECT address, label FROM guards ORDER BY created_at').all()).results;
+const guardsOf = async (env) => (await env.DB.prepare('SELECT address, label, controller, owns FROM guards ORDER BY created_at').all()).results;
 const kv = {
   get: async (env, k) => (await env.DB.prepare("SELECT n FROM limits WHERE k = ? AND day = 'guardwatch'").bind(k).first())?.n ?? null,
   set: (env, k, n) => env.DB.prepare("INSERT INTO limits (k, day, n) VALUES (?, 'guardwatch', ?) ON CONFLICT (k, day) DO UPDATE SET n = excluded.n").bind(k, Number(n)).run(),
@@ -69,17 +70,21 @@ export async function findGuards(env, c = reader(env)) {
   for (const a of agents) things.push([`Agent ${a.id} (${String(a.name).slice(0, 40)})`, a.wallet]);
   const owners = await c.multicall({ contracts: things.map(([, address]) => ({ address: getAddress(address), abi: ownerAbi, functionName: 'owner' })), allowFailure: true });
   const byOwner = new Map();
-  owners.forEach((r, i) => { if (r.status === 'success') { const o = getAddress(r.result); byOwner.set(o, [...(byOwner.get(o) || []), things[i][0]]); } });
-  const have = new Set((await guardsOf(env)).map((g) => g.address));
+  const held = new Map(); // owner => [{ label, address }]: what each owner holds, for a page that acts on it
+  owners.forEach((r, i) => { if (r.status === 'success') { const o = getAddress(r.result); byOwner.set(o, [...(byOwner.get(o) || []), things[i][0]]); held.set(o, [...(held.get(o) || []), { label: things[i][0], address: getAddress(things[i][1]) }]); } });
+  const label = (owns) => owns.slice(0, 3).join(', ') + (owns.length > 3 ? ' and ' + (owns.length - 3) + ' more' : '');
+  const known = await guardsOf(env), have = new Set(known.map((g) => g.address));
+  // (a guard that has taken on something more, or given something up, is relabelled; one that owns nothing now keeps its last label)
+  for (const g of known) { const owns = byOwner.get(getAddress(g.address)); const list = JSON.stringify((held.get(getAddress(g.address)) || []).slice(0, 60)); if (owns && (label(owns) !== g.label || list !== g.owns)) await env.DB.prepare('UPDATE guards SET label = ?, owns = ? WHERE address = ?').bind(label(owns), list, g.address).run(); }
   const fresh = [...byOwner.keys()].filter((o) => !have.has(o.toLowerCase()));
   if (!fresh.length) return [];
   const ctl = await c.multicall({ contracts: fresh.map((address) => ({ address, abi: ownerAbi, functionName: 'controller' })), allowFailure: true });
   const found = [];
   for (const [i, o] of fresh.entries()) {
     if (ctl[i].status !== 'success' || /^0x0+$/.test(ctl[i].result)) continue; // an ordinary wallet, or a contract that is not a guard
-    const owns = byOwner.get(o), label = owns.slice(0, 3).join(', ') + (owns.length > 3 ? ' and ' + (owns.length - 3) + ' more' : '');
-    await env.DB.prepare('INSERT OR IGNORE INTO guards (address, label, created_at) VALUES (?, ?, ?)').bind(o.toLowerCase(), label, new Date().toISOString()).run();
-    found.push({ address: o.toLowerCase(), label });
+    const owns = byOwner.get(o);
+    await env.DB.prepare('INSERT OR IGNORE INTO guards (address, label, controller, owns, created_at) VALUES (?, ?, ?, ?, ?)').bind(o.toLowerCase(), label(owns), ctl[i].result.toLowerCase(), JSON.stringify((held.get(o) || []).slice(0, 60)), new Date().toISOString()).run();
+    found.push({ address: o.toLowerCase(), label: label(owns) });
   }
   return found;
 }
@@ -105,6 +110,7 @@ export async function guardTick(env, c = reader(env)) {
       const r = await env.DB.prepare('INSERT OR IGNORE INTO guard_events (guard, block, log, tx, kind, call_id, epoch, ready_at, detail, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
         .bind(l.address.toLowerCase(), Number(l.blockNumber), Number(l.logIndex), l.transactionHash, ev.eventName, a.id || null, a.epoch != null ? Number(a.epoch) : a.newEpoch != null ? Number(a.newEpoch) : null, a.readyAt != null ? Number(a.readyAt) : null, detail, new Date().toISOString()).run();
       seen += r.meta.changes || 0;
+      if (ev.eventName === 'ControllerSet') await env.DB.prepare('UPDATE guards SET controller = ? WHERE address = ?').bind(String(a.controller).toLowerCase(), l.address.toLowerCase()).run();
     }
     await kv.set(env, 'block', to);
   }
@@ -139,8 +145,48 @@ export async function pending(env, guard = null) {
   return rows.filter((r) => r.ready_at > lapse);
 }
 
+const queueRow = (q) => { const a = JSON.parse(q.detail); return { call: describeCall(a.data), target: a.target, value: a.value, data: a.data, n: a.n, ready_at: new Date(q.ready_at * 1000).toISOString(), tx: q.tx }; };
+
 // GET /api/guards: every guard this watches, and what is queued on each. Read from our own records, not the chain.
-export async function guardsView(env) {
-  const guards = await guardsOf(env).catch(() => []), queue = await pending(env).catch(() => []);
-  return { guards: guards.map((g) => ({ address: getAddress(g.address), protects: g.label, queued: queue.filter((q) => q.guard === g.address).map((q) => { const a = JSON.parse(q.detail); return { call: describeCall(a.data), target: a.target, ready_at: new Date(q.ready_at * 1000).toISOString(), tx: q.tx }; }) })), checked_every: '5 minutes' };
+// With ?controller=0x… only the guards that answer to that ordinary key.
+export async function guardsView(env, controller = null) {
+  const want = /^0x[0-9a-fA-F]{40}$/.test(String(controller || '')) ? controller.toLowerCase() : null;
+  const guards = (await guardsOf(env).catch(() => [])).filter((g) => !want || g.controller === want), queue = await pending(env).catch(() => []);
+  return { guards: guards.map((g) => ({ address: getAddress(g.address), protects: g.label, controller: g.controller ? getAddress(g.controller) : null, queued: queue.filter((q) => q.guard === g.address).map(queueRow) })), checked_every: '5 minutes' };
+}
+
+// GET /api/guards/:address: one guard as it stands on the chain (one bundled read), with what we have recorded of it.
+// Any QuantumGuard answers, watched or not; an address that is not one gets null.
+export async function guardView(env, address, c = reader(env)) {
+  if (!/^0x[0-9a-fA-F]{40}$/.test(String(address))) return null;
+  const at = getAddress(address), low = at.toLowerCase();
+  const r = await c.multicall({ contracts: ['controller', 'delay', 'keyNumber', 'recoveryKey', 'salt', 'epoch'].map((functionName) => ({ address: at, abi: guardAbi, functionName })), allowFailure: true });
+  if (r.some((x) => x.status !== 'success')) return null;
+  const row = await env.DB.prepare('SELECT label, owns, created_at FROM guards WHERE address = ?').bind(low).first().catch(() => null);
+  const g = { address: low, label: row?.label || 'A guard' };
+  const history = (await env.DB.prepare('SELECT kind, detail, tx, at FROM guard_events WHERE guard = ? ORDER BY block DESC, log DESC LIMIT 40').bind(low).all().catch(() => ({ results: [] }))).results
+    .map((e) => ({ kind: e.kind, text: (sayEvent(g, e.kind, JSON.parse(e.detail)) || e.kind).split('\n')[0].replace(/ on [^:]*\(guard [^)]*\)/, ''), tx: e.tx, at: e.at }));
+  return {
+    guard: { address: at, controller: r[0].result, wait_seconds: Number(r[1].result), keys_used: Number(r[2].result), recovery_key: r[3].result, salt: r[4].result, epoch: Number(r[5].result) },
+    watched: !!row, protects: row?.label || null, owns: (() => { try { return JSON.parse(row?.owns || '[]'); } catch { return []; } })(), since: row?.created_at || null,
+    queued: (await pending(env, low).catch(() => [])).map(queueRow), history,
+  };
+}
+
+// POST /api/guards/find: look for new guards now (after someone has just moved a wallet behind one), at most once a minute.
+export async function findNow(env) {
+  const minute = Math.floor(Date.now() / 60_000);
+  if ((await kv.get(env, 'findnow')) === minute) return { ok: true, found: 0, wait: true };
+  await kv.set(env, 'findnow', minute);
+  const found = await findGuards(env).catch(() => []);
+  for (const g of found) await telegramAlert(env, `Zero Lux guard watch: now watching ${g.label}, owned by the guard ${g.address}.`);
+  return { ok: true, found: found.length };
+}
+
+// What owns a contract, and who is offered it: the two reads a page needs to move a wallet behind a guard.
+export async function ownerOf(env, address, c = reader(env)) {
+  if (!/^0x[0-9a-fA-F]{40}$/.test(String(address))) return null;
+  const abi = parseAbi(['function owner() view returns (address)', 'function pendingOwner() view returns (address)']);
+  const r = await c.multicall({ contracts: ['owner', 'pendingOwner'].map((functionName) => ({ address: getAddress(address), abi, functionName })), allowFailure: true });
+  return r[0].status === 'success' ? { owner: r[0].result, pending: r[1].status === 'success' ? r[1].result : null } : null;
 }

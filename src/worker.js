@@ -20,7 +20,7 @@ import { getDeliver, setDeliver, telegramHook, telegramReady } from './deliver.j
 import { listShops, getShop, nameShop, removeShop } from './shops.js';
 import { listTemplates, makeDraft, setCopying } from './templates-api.js';
 import { reviseAgent, revisions } from './revise.js';
-import { guardTick, guardsView } from './guardwatch.js';
+import { guardTick, guardsView, guardView, findNow, ownerOf } from './guardwatch.js';
 import { setVerifiedOnly, tapTick } from './tap-api.js';
 import { getShelf, listTool, removeTool, shelfTick, shelfTools, shelfEarnings } from './shelf.js';
 import { lockOf } from './lock.js';
@@ -79,7 +79,7 @@ async function routeProduct(request, env, ctx, url) {
   const m = p.match(/^\/a\/(\d{1,9})(\/run)?$/);
   const rvw = p.match(/^\/api\/runs\/(0x[0-9a-f]{64})\/review$/);
   const shopPage = p.match(/^\/s\/([a-z0-9-]{3,30}|0x[0-9a-f]{40})$/);
-  const isProduct = p === '/api/line' || p === '/api/templates' || p === '/api/drafts' || p.startsWith('/api/shelf') || p.startsWith('/api/shops') || shopPage || p === '/shop' || p === '/shop.html' || p.startsWith('/api/agents') || p.startsWith('/api/runs/') || p === '/api/config' || p === '/api/status' || p.startsWith('/api/credits') || p.startsWith('/api/subs') || p.startsWith('/api/jobs') || p.startsWith('/api/files') || p === '/api/deliver' || p === '/api/telegram/hook' || p === '/api/stripe/webhook' || p.startsWith('/api/lock/') || p.startsWith('/api/owners/') || p.startsWith('/api/proofs') || p === '/api/guards' || p === '/api/verify' || /^\/p\/0x[0-9a-fA-F]{64}$/.test(p) || p === '/proof' || p === '/proof.html' || p === '/verify.html' || p.startsWith('/card/') || p === '/mcp' || p === '/skill.md' || p in PAGES || m || ['/create.html', '/floor.html', '/agent.html', '/connect.html', '/docs.html', '/roadmap.html', '/security.html', '/factory.html', '/lock.html', '/pay.html', '/dashboard.html', '/inbox.html', '/job.html', '/tools.html', '/status.html', '/pay.js', '/factory.js', '/vendor/three.module.min.js', '/agent', '/app.js', '/app.css'].includes(p);
+  const isProduct = p === '/api/line' || p === '/api/templates' || p === '/api/drafts' || p.startsWith('/api/shelf') || p.startsWith('/api/shops') || shopPage || p === '/shop' || p === '/shop.html' || p.startsWith('/api/agents') || p.startsWith('/api/runs/') || p === '/api/config' || p === '/api/status' || p.startsWith('/api/credits') || p.startsWith('/api/subs') || p.startsWith('/api/jobs') || p.startsWith('/api/files') || p === '/api/deliver' || p === '/api/telegram/hook' || p === '/api/stripe/webhook' || p.startsWith('/api/lock/') || p.startsWith('/api/owners/') || p.startsWith('/api/proofs') || p.startsWith('/api/guards') || p === '/guard' || p === '/guard.html' || /^\/guard\/0x[0-9a-fA-F]{40}$/.test(p) || p === '/guardlib.js' || p === '/guard.js' || p === '/api/verify' || /^\/p\/0x[0-9a-fA-F]{64}$/.test(p) || p === '/proof' || p === '/proof.html' || p === '/verify.html' || p.startsWith('/card/') || p === '/mcp' || p === '/skill.md' || p in PAGES || m || ['/create.html', '/floor.html', '/agent.html', '/connect.html', '/docs.html', '/roadmap.html', '/security.html', '/factory.html', '/lock.html', '/pay.html', '/dashboard.html', '/inbox.html', '/job.html', '/tools.html', '/status.html', '/pay.js', '/factory.js', '/vendor/three.module.min.js', '/agent', '/app.js', '/app.css'].includes(p);
   if (!isProduct) return null;
   // An agent's identity card is public from the moment its on-chain identity points at it.
   if (env.PRODUCT !== 'on' && !p.startsWith('/card/')) {
@@ -107,6 +107,8 @@ async function routeProduct(request, env, ctx, url) {
   // A published answer and its proof (src/proofs.js). The page reads the rest from /api/proofs/:id.
   // (Published answers are text a customer chose to make public: search engines are asked not to list them.)
   if (/^\/p\/0x[0-9a-fA-F]{64}$/.test(p) && request.method === 'GET') { const res = await page('/proof'), h = new Headers(res.headers); h.set('x-robots-tag', 'noindex'); return new Response(res.body, { status: res.status, headers: h }); }
+  if (p === '/guard' || /^\/guard\/0x[0-9a-fA-F]{40}$/.test(p)) return request.method === 'GET' ? page('/guard') : new Response(null, { status: 405, headers: { allow: 'GET' } });
+  if (p === '/guardlib.js' || p === '/guard.js') return page(p);
   if (p in PAGES) return page(PAGES[p]);
   if (m && !m[2] && request.method === 'GET') return env.FACTORY && !(await findAgent(env, m[1])) ? simple('Not found: Zero Lux', 'No unit with that number.', 404) : page('/agent');
   if (['/app.js', '/app.css', '/skill.md', '/factory.js', '/vendor/three.module.min.js'].includes(p)) return page(p);
@@ -114,7 +116,16 @@ async function routeProduct(request, env, ctx, url) {
   if (!env.FACTORY || !env.OPERATOR_KEY || !env.RPC_URL) return json({ error: 'The factory is not switched on yet.' }, 503);
   try {
     if (p === '/api/config') return config(env);
-    if (p === '/api/guards') return request.method === 'GET' ? open(json(await guardsView(env), 200, { 'cache-control': 'public, max-age=60' })) : new Response(null, { status: 405, headers: { allow: 'GET' } });
+    if (p === '/api/guards') return request.method === 'GET' ? open(json(await guardsView(env, url.searchParams.get('controller')), 200, { 'cache-control': 'public, max-age=30' })) : new Response(null, { status: 405, headers: { allow: 'GET' } });
+    if (p === '/api/guards/find') return request.method === 'POST' ? json(await findNow(env)) : new Response(null, { status: 405, headers: { allow: 'POST' } });
+    const gd = p.match(/^\/api\/guards\/(0x[0-9a-fA-F]{40})(\/owner)?$/);
+    if (gd) {
+      if (request.method !== 'GET') return new Response(null, { status: 405, headers: { allow: 'GET' } });
+      // (each of these is one bundled read of the chain, so a client gets a fair number a day and no more)
+      if (!(await allow(env, 'guardview:' + clientKey(request), 3000))) return json({ error: 'That is enough for today. Come back tomorrow.' }, 429);
+      const out = gd[2] ? await ownerOf(env, gd[1]) : await guardView(env, gd[1]);
+      return out ? open(json(out, 200, { 'cache-control': 'public, max-age=15' })) : json({ error: gd[2] ? 'That contract has no owner to read.' : 'That address is not a guard.' }, 404);
+    }
     if (p === '/api/status') return request.method === 'GET' ? open(await status(env)) : new Response(null, { status: 405, headers: { allow: 'GET' } });
     // Paying by card: credit bought through Stripe's checkout, spent on runs.
     if (p === '/api/credits/status') return (await hasBuildKey(request, env)) ? cardStatus(env) : json({ error: 'not found' }, 404);

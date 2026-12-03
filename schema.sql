@@ -195,6 +195,6 @@ CREATE INDEX IF NOT EXISTS test_results_run ON test_results (run_id);
 CREATE TABLE IF NOT EXISTS proofs (run_id TEXT PRIMARY KEY, agent_id INTEGER NOT NULL, output TEXT NOT NULL, output_hash TEXT NOT NULL, canon_hash TEXT NOT NULL, steps TEXT, published_at TEXT NOT NULL, hidden INTEGER NOT NULL DEFAULT 0, chain_ok INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS proofs_canon ON proofs (canon_hash);
 CREATE INDEX IF NOT EXISTS proofs_agent ON proofs (agent_id, published_at);
-CREATE TABLE IF NOT EXISTS guards (address TEXT PRIMARY KEY, label TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS guards (address TEXT PRIMARY KEY, label TEXT NOT NULL, created_at TEXT NOT NULL, controller TEXT, owns TEXT);
 CREATE TABLE IF NOT EXISTS guard_events (id INTEGER PRIMARY KEY AUTOINCREMENT, guard TEXT NOT NULL, block INTEGER NOT NULL, log INTEGER NOT NULL, tx TEXT NOT NULL, kind TEXT NOT NULL, call_id TEXT, epoch INTEGER, ready_at INTEGER, detail TEXT NOT NULL, at TEXT NOT NULL, told INTEGER NOT NULL DEFAULT 0, reminded INTEGER NOT NULL DEFAULT 0, UNIQUE (tx, log));
 CREATE INDEX IF NOT EXISTS guard_events_guard ON guard_events (guard, kind, call_id);
