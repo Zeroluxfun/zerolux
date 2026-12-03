@@ -21,7 +21,7 @@
 //  - A new price applies to payments signed after it. A payment signed for the old price is refused before any money
 //    moves, unless its run had already been admitted, in which case it finishes at the price it paid.
 import { keccak256, toHex, recoverMessageAddress } from 'viem';
-import { reader, walletAbi } from './chain.js';
+import { reader, walletAbi, guardSigned } from './chain.js';
 import { json, allow, clientKey, readJson, chat, cleanSpec, specHash, isModel, minPrice, MODELS, TOOLS } from './line.js';
 import { timeOk } from './profile.js';
 import { buildConnections } from './connect.js';
@@ -156,6 +156,7 @@ export async function reviseAgent(request, env, a) {
   try { ok = signature.length === 132 && same(await recoverMessageAddress({ message, signature }), owner); } catch {}
   // An owner that is a contract (a multisig) signs the contract way; the chain is asked whether it stands.
   if (!ok) { try { ok = await c.verifyMessage({ address: owner, message, signature }); } catch { ok = false; } }
+  if (!ok) ok = await guardSigned(c, owner, message, signature); // the owner is a guard: its controller signs for it
   if (!ok) return json({ error: 'That was not signed by the wallet that owns this agent (' + owner.slice(0, 6) + '…' + owner.slice(-4) + ').' }, 403);
 
   // One transaction: keep version 1 as built if this is the first change, add the new version, and make it live, all

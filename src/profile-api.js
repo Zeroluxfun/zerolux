@@ -6,7 +6,7 @@
 // SHA-256, every text field and a time; it is good for ten minutes and never for a time at or before the one last used.
 // The Worker keeps the picture in D1. It is served as an image and nothing else: fixed type, no sniffing, no script.
 import { recoverMessageAddress } from 'viem';
-import { reader, walletAbi } from './chain.js';
+import { reader, walletAbi, guardSigned } from './chain.js';
 import { json, allow, clientKey, readJson } from './line.js';
 import { PHOTO_MAX, cleanProfile, fromBase64, hex, profileMessage, sniff, timeOk } from './profile.js';
 
@@ -66,6 +66,7 @@ export async function setProfile(request, env, a) {
   try { ok = signature.length === 132 && same(await recoverMessageAddress({ message, signature }), owner); } catch {}
   // An owner that is a contract (a multisig) signs the contract way; the chain is asked whether it stands.
   if (!ok) { try { ok = await c.verifyMessage({ address: owner, message, signature }); } catch { ok = false; } }
+  if (!ok) ok = await guardSigned(c, owner, message, signature); // the owner is a guard: its controller signs for it
   if (!ok) return json({ error: 'That was not signed by the wallet that owns this agent (' + owner.slice(0, 6) + '…' + owner.slice(-4) + ').' }, 403);
 
   const now = new Date().toISOString();

@@ -13,7 +13,7 @@
 // Limits: one sample per visitor network per agent, ever; `per_day` samples a day per agent (1 to 200), set by the
 // owner; and never more than the owner's credit holds. Sample runs get no review (src/reviews.js).
 import { recoverMessageAddress } from 'viem';
-import { reader, walletAbi } from './chain.js';
+import { reader, walletAbi, guardSigned } from './chain.js';
 import { json, allow, clientKey, readJson, today } from './line.js';
 import { timeOk } from './profile.js';
 import { cardOn, spendRun, balanceOf, sha, isAccount } from './credits.js';
@@ -100,6 +100,7 @@ export async function setSample(request, env, a) {
   let ok = false;
   try { ok = signature.length === 132 && same(await recoverMessageAddress({ message, signature }), owner); } catch {}
   if (!ok) { try { ok = await c.verifyMessage({ address: owner, message, signature }); } catch { ok = false; } }
+  if (!ok) ok = await guardSigned(c, owner, message, signature); // the owner is a guard: its controller signs for it
   if (!ok) return json({ error: 'That was not signed by the wallet that owns this agent (' + owner.slice(0, 6) + '…' + owner.slice(-4) + ').' }, 403);
   const done = await env.DB.prepare(
     `INSERT INTO samples (agent_id, account, per_day, enabled, signer, signed_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)

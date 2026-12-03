@@ -14,7 +14,7 @@
 // live agent unless its owner has switched that off. A copy takes the wording, the model, the built-in tools and the
 // price. It never takes the wallet, the earnings, the reviews, the profile, the connected tool servers or their keys.
 import { recoverMessageAddress } from 'viem';
-import { reader, walletAbi } from './chain.js';
+import { reader, walletAbi, guardSigned } from './chain.js';
 import { json, allow, clientKey, readJson, cleanSpec, specHash, modelsFor, newAgentVersion, MODELS, TOOLS, TOOL_FLOOR } from './line.js';
 import { review } from './revise.js';
 import { timeOk } from './profile.js';
@@ -114,6 +114,7 @@ export async function setCopying(request, env, a) {
   let ok = false;
   try { ok = signature.length === 132 && same(await recoverMessageAddress({ message, signature }), owner); } catch {}
   if (!ok) { try { ok = await c.verifyMessage({ address: owner, message, signature }); } catch { ok = false; } }
+  if (!ok) ok = await guardSigned(c, owner, message, signature); // the owner is a guard: its controller signs for it
   if (!ok) return json({ error: 'That was not signed by the wallet that owns this agent (' + owner.slice(0, 6) + '…' + owner.slice(-4) + ').' }, 403);
   const done = await env.DB.prepare(
     `INSERT INTO copying (agent_id, off, signer, signed_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)

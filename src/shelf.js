@@ -17,7 +17,7 @@
 // payee, another chain, a price above the ceiling, or no answer) three times running is left off the shelf until
 // its lister lists it again.
 import { recoverMessageAddress } from 'viem';
-import { reader } from './chain.js';
+import { reader, guardSigned } from './chain.js';
 import { json, allow, clientKey, readJson, hasBuildKey } from './line.js';
 import { timeOk } from './profile.js';
 import { review } from './revise.js';
@@ -48,7 +48,8 @@ export const removeMessage = ({ id, time }) => [`Zero Lux (zerolux.fun): take to
 export async function signedBy(env, address, message, signature) {
   if (!/^0x[0-9a-fA-F]{130,4000}$/.test(String(signature))) return false;
   try { if (signature.length === 132 && same(await recoverMessageAddress({ message, signature }), address)) return true; } catch {}
-  try { return await reader(env).verifyMessage({ address, message, signature }); } catch { return false; }
+  try { if (await reader(env).verifyMessage({ address, message, signature })) return true; } catch {}
+  return guardSigned(reader(env), address, message, signature); // the address is a guard: its controller signs for it
 }
 
 const shown = (r) => {

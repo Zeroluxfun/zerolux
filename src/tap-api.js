@@ -15,7 +15,7 @@
 // nonce store below holds it to that: a key and nonce are good for one run, and the same request for the same run
 // (which this site asks callers to send again while a payment settles) is the only thing that may repeat them.
 import { recoverMessageAddress } from 'viem';
-import { reader, walletAbi } from './chain.js';
+import { reader, walletAbi, guardSigned } from './chain.js';
 import { json, allow, clientKey, readJson } from './line.js';
 import { timeOk } from './profile.js';
 import { createVerifier, REGISTRY, DIRECTORY } from './tap.js';
@@ -101,6 +101,7 @@ export async function setVerifiedOnly(request, env, a) {
   let ok = false;
   try { ok = signature.length === 132 && same(await recoverMessageAddress({ message, signature }), owner); } catch {}
   if (!ok) { try { ok = await c.verifyMessage({ address: owner, message, signature }); } catch { ok = false; } }
+  if (!ok) ok = await guardSigned(c, owner, message, signature); // the owner is a guard: its controller signs for it
   if (!ok) return json({ error: 'That was not signed by the wallet that owns this agent (' + owner.slice(0, 6) + '…' + owner.slice(-4) + ').' }, 403);
   const done = await env.DB.prepare(
     `INSERT INTO tap_only (agent_id, required, signer, signed_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)

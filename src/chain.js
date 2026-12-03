@@ -23,7 +23,7 @@
 // to its payer in full (the sweep does this for rows it has closed).
 // If the key leaks: rotate it with factory.setOperator. Worst case before
 // rotation is one day cap per wallet, paid into our own treasury.
-import { createPublicClient, createWalletClient, http, parseAbi, defineChain, encodeFunctionData } from 'viem';
+import { createPublicClient, createWalletClient, http, parseAbi, defineChain, encodeFunctionData, recoverMessageAddress } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { DurableObject } from 'cloudflare:workers';
 
@@ -138,6 +138,19 @@ export const usdgAbi = parseAbi([
 
 // Error text from the RPC library can include the RPC address, which is a secret.
 const why = (e) => String(e?.shortMessage || e?.name || 'error').replace(/https?:\/\/\S+/g, '[rpc]').slice(0, 200);
+
+// An agent wallet can be owned by a QuantumGuard (contracts/src/QuantumGuard.sol): a contract that answers to an
+// ordinary key, its controller, and to a hash-based recovery key. The guard signs nothing itself, on purpose, so an
+// owner's signed message for a guarded wallet is an ordinary signature from the guard's current controller.
+// (Any owner contract that names a `controller()` is taken at its word: it is the owner, and that is its to say.)
+const controllerAbi = parseAbi(['function controller() view returns (address)']);
+export async function guardSigned(c, owner, message, signature) {
+  try {
+    if (String(signature).length !== 132) return false;
+    const [controller, signer] = await Promise.all([c.readContract({ address: owner, abi: controllerAbi, functionName: 'controller' }), recoverMessageAddress({ message, signature })]);
+    return !!controller && !/^0x0+$/.test(controller) && controller.toLowerCase() === signer.toLowerCase();
+  } catch { return false; } // an ordinary wallet, or a contract with no controller
+}
 
 export function reader(env) {
   return createPublicClient({ chain: robinhood, transport: http(env.RPC_URL), batch: { multicall: true } });

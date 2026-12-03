@@ -215,6 +215,20 @@ const signer = {
 
 A paid run that cannot be delivered is refunded as the agent's terms say. `getTerms` shows them.
 
+## A quantum-safe owner for an agent wallet
+
+`guard-cli.js` puts an agent wallet behind a QuantumGuard: the ordinary key must queue and wait, and a hash-based recovery key (made from one offline seed) can cancel, replace the ordinary key, or move funds at once.
+
+```sh
+export RPC_URL=...  OWNER_KEY=0x...  GUARD_SEED_FILE=./guard-seed.txt
+node guard-cli.js seed                       # makes the recovery seed (never printed)
+node guard-cli.js deploy 24                  # your guard, with a 24 hour wait
+node guard-cli.js adopt <guard> <wallet>     # hand the agent wallet to it
+node guard-cli.js recover <guard> controller <newAddress>   # if the ordinary key is lost or broken
+```
+
+Then move the seed file and its `.journal` offline, apart from the ordinary key. Each guard gets its own salt, so one seed can serve several guards. Never sign two different messages with one key number: the tool keeps a journal and refuses. `guard.js` has the same functions for your own code. Details: https://zerolux.fun/security#guard
+
 ## Links
 
 - Docs: https://zerolux.fun/docs

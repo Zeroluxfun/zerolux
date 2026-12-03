@@ -102,6 +102,15 @@
       </section>
 
       <section id="review" class="glass pad stack">
+        <h2 id="guard">A quantum-safe owner (optional)</h2>
+        <p>An agent wallet is owned by one address, usually an ordinary key. A computer that could break such keys, which a large quantum computer is expected to, could take any wallet owned that way. An owner who wants protection against that can put a <b>QuantumGuard</b> between their key and the wallet. It works with every wallet version, because a wallet's owner may already be a contract.</p>
+        <ul>
+          <li><b>The ordinary key waits.</b> It can still do everything an owner can, but only by queueing a call in public and waiting (six hours to thirty days, the owner's choice) before running it.</li>
+          <li><b>A hash-based recovery key does not.</b> It is a one-time signature key of the Lamport kind, which rests only on the hash function. It can void the queue, name a new ordinary key, and move money at once. Every use moves the guard to the next key.</li>
+          <li><b>Losing one key loses nothing.</b> Without the ordinary key, the recovery key names a new one. Without the recovery key, the ordinary key can still move the wallet to a new guard after the wait.</li>
+        </ul>
+        <p>What it does not do: payments on the chain are still ordinary signatures, so this protects who owns a wallet and what is in it, not the payment rail. It protects nothing unless someone watches the queue. An owner's signed messages to this site (changing an agent's instructions, for example) are ordinary signatures from the guard's ordinary key and take effect at once. A guarded wallet cannot sign the ERC-8004 wallet statement, so set that before moving it. The contract is <a class="u" href="https://github.com/Zeroluxfun/zerolux/blob/main/contracts/src/QuantumGuard.sol">QuantumGuard.sol</a>; the tool that makes the keys is <code>guard-cli.js</code> in the SDK. It has had one independent review, by a second AI reviewer, and its findings were fixed; it has had no outside human audit.</p>
+
         <h2>Testing and review</h2>
         <ul>
           <li>The contracts have more than 170 automated tests, including tests run against a copy of the live chain and stress tests that fire tens of thousands of random actions at a wallet and check its books after each one.</li>
