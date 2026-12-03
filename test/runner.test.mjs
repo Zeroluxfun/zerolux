@@ -175,7 +175,12 @@ test('an agent that learns keeps a lesson from a run and reads it on the next', 
   // A run made for another agent reads lessons and writes none; a run with no money left for the look back skips it.
   const sub = await run({ ...SPEC, learn: true }, [say('Five changes.'), say('{"ok": true}')], { sub: true });
   assert.equal(sub.asked.length, 2); assert.match(sub.asked[0].messages[0].content, /Lessons you wrote for yourself/);
-  // It keeps the newest twelve.
+  // It keeps more than a run is shown (src/recall.js): the next run sees twelve, chosen for its request, with the newest always among them.
   for (let i = 0; i < 14; i++) await run({ ...SPEC, learn: true }, [say('Five changes.'), say('{"ok": true}'), say(JSON.stringify({ lesson: `Lesson number ${'abcdefghijklmnop'[i]} about reading the notes to the accounts first.` }))]);
-  assert.equal(rows().length, 12); assert.ok(!rows().some((r) => r.text === LESSON));
+  assert.equal(rows().length, 15); assert.ok(rows().some((r) => r.text === LESSON));
+  const last = await run({ ...SPEC, learn: true }, [say('Five changes.'), say('{"ok": true}'), say('{"lesson": null}')]);
+  const shown = last.asked[0].messages[0].content.match(/^- .*$/gm).filter((l) => /Lesson number|largest change/.test(l));
+  assert.equal(shown.length, 12); assert.ok(shown.some((l) => /Lesson number n /.test(l))); // the newest
+  assert.ok(shown.some((l) => /largest change/.test(l))); // the oldest, kept because the request is about what changed
+  assert.ok(last.asked[0].tools.some((t) => t.function.name === 'recall')); // and it can search the rest
 });

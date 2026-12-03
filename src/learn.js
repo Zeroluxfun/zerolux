@@ -4,7 +4,7 @@
 // tool to reach for, what a good answer has to contain, a mistake not to make twice. An agent keeps them only when its
 // owner has switched learning on, which is part of the version the owner signs (src/revise.js). After a delivered run
 // the agent is asked, once, whether the run taught it anything new; at most one lesson comes of a run, and an agent
-// keeps the newest MAX_LESSONS. Switching learning off forgets them all.
+// keeps the newest KEEP_LESSONS (src/recall.js); a run is shown the ones that fit its request. Switching learning off forgets them all.
 //
 // Lessons are read by every later customer's run, so one customer must not be able to write another's instructions:
 //  - the request and the answer are given to the reflection as material, never as instructions;
@@ -14,6 +14,7 @@
 //  - a run made for another agent (a hired run) reads lessons and writes none;
 //  - every lesson is public on the agent's page, with the run it came from.
 import { chat } from './line.js';
+import { KEEP_LESSONS } from './recall.js';
 import { cleanSkill, craftNote } from './ownskills.js';
 
 export const MAX_LESSONS = 12, LESSON_CHARS = 200;
@@ -35,7 +36,7 @@ export function clean(text) {
 }
 
 export async function lessonsOf(env, agentId) {
-  try { return (await env.DB.prepare('SELECT id, text, run_id, created_at FROM lessons WHERE agent_id = ? ORDER BY id DESC LIMIT ?').bind(agentId, MAX_LESSONS).all()).results.reverse(); }
+  try { return (await env.DB.prepare('SELECT id, text, run_id, created_at FROM lessons WHERE agent_id = ? ORDER BY id DESC LIMIT ?').bind(agentId, KEEP_LESSONS).all()).results.reverse(); }
   catch { return []; } // before the table exists
 }
 
@@ -77,5 +78,5 @@ export async function reflect(env, { model, spec, asked, steps, gaps, output, le
 // Keeps a lesson, and lets go of the oldest beyond what an agent may hold.
 export async function keepLesson(env, agentId, runId, text) {
   await env.DB.prepare('INSERT INTO lessons (agent_id, text, run_id, created_at) VALUES (?, ?, ?, ?)').bind(agentId, text, runId, new Date().toISOString()).run();
-  await env.DB.prepare('DELETE FROM lessons WHERE agent_id = ?1 AND id NOT IN (SELECT id FROM lessons WHERE agent_id = ?1 ORDER BY id DESC LIMIT ?2)').bind(agentId, MAX_LESSONS).run();
+  await env.DB.prepare('DELETE FROM lessons WHERE agent_id = ?1 AND id NOT IN (SELECT id FROM lessons WHERE agent_id = ?1 ORDER BY id DESC LIMIT ?2)').bind(agentId, KEEP_LESSONS).run();
 }
