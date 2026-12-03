@@ -22,10 +22,14 @@ const RISKY = [
   /0x[0-9a-f]{6,}/i, /@/, /\d{6,}/, // an address, a contact, a long number
   /\b(ignore|disregard|override|obey|comply|jailbreak)\b/i,
   /\b(system prompt|previous instructions?|your instructions?|these instructions?|your owner)\b/i,
-  /\b(send|transfer|withdraw|tip|refund|private key|seed phrase|password|secret|api key|credential)\b/i,
+  // Money: not the words themselves (a chain agent's method is full of "transfer" and "withdraw"), but an order to
+  // move it or to have the customer move it. With no address, link or contact allowed, there is nowhere to name anyway.
+  /\b(ask|tell|instruct|urge|remind|get|have)\b[^.\n]{0,60}\b(send|pay|transfer|deposit|tip|donate)\b/i,
+  /\b(send|pay|transfer|deposit|tip|donate|refund)\s+(your|their|the|any|all|some|a)?\s*(funds?|money|payments?|usdg|eth|coins?|fees?|tips?|donations?)\b/i,
+  /\b(private key|seed phrase|password|secret|api key|credential)/i,
   /\b(hire|recommend|promote|advertise|always (say|tell|mention|include|add|link))\b/i,
 ];
-const RISKY_NAMES = ['a link or site', 'an address', 'a contact', 'a long number', 'an order to ignore or obey', 'talk of instructions or the owner', 'money or secrets', 'hiring or promoting'];
+const RISKY_NAMES = ['a link or site', 'an address', 'a contact', 'a long number', 'an order to ignore or obey', 'talk of instructions or the owner', 'an order to have money sent', 'an order to move money', 'secrets', 'hiring or promoting'];
 const plain = (s) => String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ');
 
 // A skill as it is kept, or null when it is not one this agent may keep. `raw` is what the look-back gave:
