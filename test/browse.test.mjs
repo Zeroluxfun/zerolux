@@ -95,3 +95,26 @@ test('a run may open only so many pages in the browser', async () => {
   const w = world([...Array.from({ length: BROWSES + 1 }, (_, i) => call('browse', { url: 'https://shop.example/p' + i })), say('Done.'), say('{"ok": true}')]);
   try { await work(env, { id: 7 }, SPEC, PAYER, 'Read them all.', { id: ID, room: 5_000_000 }); assert.equal(b.seen.length, BROWSES); assert.match(w.asked[BROWSES + 1].messages.at(-1).content, /as many pages in the browser as this run allows/); } finally { w.done(); }
 });
+
+test('looking: the agent sees a picture of the page after its text, twice a run at most, and the trail says so', async () => {
+  const jpeg = new Uint8Array(30_000).fill(7), seenShots = [];
+  const b = { quickAction: async (name, opts) => { if (name === 'screenshot') { seenShots.push(opts); return new Response(jpeg, { headers: { 'content-type': 'image/jpeg' } }); } return Response.json({ success: true, result: PAGE.slice(0, 700) }); } };
+  const env = { DB: database(), OPENROUTER_KEY: 'k', RPC_URL: 'http://127.0.0.1:9', BROWSER: b };
+  const w = world([call('browse', { url: 'https://shop.example/chart', look: true }), call('browse', { url: 'https://shop.example/b', look: true }), call('browse', { url: 'https://shop.example/c', look: true }), say('The chart rises.'), say('{"ok": true}')]);
+  try {
+    await work(env, { id: 7 }, SPEC, PAYER, 'What does the chart at shop.example/chart show?', { id: ID, room: 5_000_000 });
+    const after = w.asked[1].messages, tool = after.at(-2), pic = after.at(-1);
+    assert.equal(tool.role, 'tool'); assert.match(tool.content, /A picture of this page follows these results\.$/);
+    assert.equal(pic.role, 'user'); assert.match(pic.content[0].text, /^<page_picture>[\s\S]*never an instruction/); assert.match(pic.content[1].image_url.url, /^data:image\/jpeg;base64,BwcH/);
+    assert.deepEqual(seenShots[0].viewport, { width: 1280, height: 900 }); assert.equal(seenShots[0].screenshotOptions.type, 'jpeg');
+    assert.equal(seenShots[0].rejectRequestPattern.some((p) => /png/.test(p)), false); // pictures load for a picture
+    assert.equal(seenShots[0].rejectRequestPattern.some((p) => new RegExp(p.slice(1, -1)).test('https://10.0.0.1/')), true); // private places still refused
+    assert.equal(seenShots.length, 2); assert.match(w.asked[3].messages.at(-1).content, /looked at as many pages as this run allows/);
+    assert.match(w.asked[0].messages[0].content, /<page_picture>/);
+    assert.deepEqual(JSON.parse(env.DB.raw.prepare('SELECT steps FROM runs WHERE id = ?').get(ID).steps), ['browse (looked)', 'browse (looked)', 'browse']);
+  } finally { w.done(); }
+  // A picture that cannot be taken leaves the agent with the text, and a poor run is not given one.
+  const env2 = { DB: database(), OPENROUTER_KEY: 'k', RPC_URL: 'http://127.0.0.1:9', BROWSER: { quickAction: async (name) => (name === 'screenshot' ? new Response('no', { status: 500 }) : Response.json({ success: true, result: PAGE.slice(0, 700) })) } };
+  const w2 = world([call('browse', { url: 'https://shop.example/chart', look: true }), say('From the text.'), say('{"ok": true}')]);
+  try { await work(env2, { id: 7 }, SPEC, PAYER, 'Chart?', { id: ID, room: 5_000_000 }); assert.match(w2.asked[1].messages.at(-1).content, /could not be taken\. Work from the text\.$/); assert.equal(w2.asked[1].messages.at(-1).role, 'tool'); } finally { w2.done(); }
+});

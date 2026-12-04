@@ -13,7 +13,7 @@
 // a standing order, a long job. When the agent runs, src/run.js swaps the lines for the files themselves.
 import { json, allow, clientKey } from './line.js';
 import { MAX_FILES, TEXT_CHARS, IMAGE_BYTES, IMAGE_SIDE, FILE_KEEP_DAYS, MARK } from './filetext.js';
-export { MAX_FILES, TEXT_CHARS, IMAGE_BYTES, IMAGE_SIDE, FILE_KEEP_DAYS, IMAGE_ROOM, MARK, fileRoom, fileContent } from './filetext.js';
+export { MAX_FILES, TEXT_CHARS, IMAGE_BYTES, IMAGE_SIDE, FILE_KEEP_DAYS, IMAGE_ROOM, MARK, fileRoom, fileContent, base64 } from './filetext.js';
 
 const now = () => new Date().toISOString();
 const later = (days) => new Date(Date.now() + days * 86_400_000).toISOString();

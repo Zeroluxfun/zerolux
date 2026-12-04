@@ -17,6 +17,8 @@ import { words } from './recall.js';
 export const BROWSE_COST = 500; // USDG units ($0.0005) set aside for one page: about twenty seconds of browser time
 export const BROWSES = 4; // pages one run of an agent may open in the browser itself (its code and workers have their own ceiling)
 export const BROWSE_CHARS = 14_000;
+export const LOOKS = 2; // pictures of pages one run may look at
+const LOOK_BYTES = 700_000;
 const GOTO_MS = 20_000, WALL_MS = 32_000;
 // Refused inside the browser, whatever the page asks for.
 const REFUSE = [
@@ -31,8 +33,8 @@ export const BROWSE_DEF = {
   type: 'function',
   function: {
     name: 'browse',
-    description: 'Open a public https page in a real browser and read it as a person would see it, as Markdown with its links. Use it for pages that build themselves with scripts (dashboards, apps, listings, many news and data sites), or when reading a page the plain way came back empty. It reads only: it cannot click, type or log in. Give "find" (a few words) to get just the passages of a long page that match. Each page costs a little from this run\'s budget and takes several seconds.',
-    parameters: { type: 'object', properties: { url: { type: 'string' }, find: { type: 'string', description: 'Optional: words to look for; only matching passages come back.' } }, required: ['url'] },
+    description: 'Open a public https page in a real browser and read it as a person would see it, as Markdown with its links. Use it for pages that build themselves with scripts (dashboards, apps, listings, many news and data sites), or when reading a page the plain way came back empty. It reads only: it cannot click, type or log in. Give "find" (a few words) to get just the passages of a long page that match. Set "look" to true to also SEE the page: a picture of its first screen comes back with the text, for charts, graphs, dashboards, images that carry the information, or judging how a page looks. Look only when the text alone will not do: a picture costs more of the budget of this run. Each page costs a little from this run\'s budget and takes several seconds.',
+    parameters: { type: 'object', properties: { url: { type: 'string' }, find: { type: 'string', description: 'Optional: words to look for; only matching passages come back.' }, look: { type: 'boolean', description: 'Optional: also see a picture of the page.' } }, required: ['url'] },
   },
 };
 
@@ -74,5 +76,23 @@ export async function browsePage(env, url, { find = '', limit = BROWSE_CHARS, wa
     return { ok: true, text: passages(text, find, limit) };
   } catch (e) {
     return { ok: false, text: String(e?.message) === 'late' ? 'The page took too long to load in the browser and was closed.' : 'The browser could not open that page.' };
+  } finally { clearTimeout(timer); }
+}
+
+// A picture of the page as a person would see its first screen. The same rules as reading: public https only (the
+// caller checks), private places refused inside the browser, a hard time limit. Pictures and fonts are let through
+// here, since a picture of a page without them shows little. Returns { ok, jpeg (bytes) } or { ok: false, text }.
+export async function lookPage(env, url, { wallMs = WALL_MS } = {}) {
+  if (!env.BROWSER?.quickAction) return { ok: false, text: 'The browser is not available just now.' };
+  let timer;
+  try {
+    const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error('late')), Math.max(5_000, Math.min(WALL_MS, wallMs))); });
+    const got = await Promise.race([env.BROWSER.quickAction('screenshot', { url: String(url), viewport: { width: 1280, height: 900 }, screenshotOptions: { type: 'jpeg', quality: 60, fullPage: false }, gotoOptions: { waitUntil: 'networkidle2', timeout: GOTO_MS }, rejectRequestPattern: REFUSE.slice(0, -1) }), late]);
+    if (!got || got.ok === false || !/^image\//.test(got.headers?.get?.('content-type') || '')) return { ok: false, text: 'The browser could not take a picture of that page.' };
+    const jpeg = new Uint8Array(await got.arrayBuffer());
+    if (jpeg.length < 2_000 || jpeg.length > LOOK_BYTES) return { ok: false, text: 'The picture of that page could not be used.' };
+    return { ok: true, jpeg };
+  } catch (e) {
+    return { ok: false, text: String(e?.message) === 'late' ? 'The page took too long to load for a picture.' : 'The browser could not take a picture of that page.' };
   } finally { clearTimeout(timer); }
 }

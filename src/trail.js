@@ -30,6 +30,7 @@ function say(step) {
   if ((m = s.match(/^read_chain(?:: (\w+))?$/))) return 'Read the chain' + (KIND[m[1]] ? ': ' + KIND[m[1]] : '');
   if (s === 'fetch_url (in the browser)') return 'Opened a web page in a real browser, because a plain read came back empty';
   if (s === 'fetch_url') return 'Read a web page';
+  if (s === 'browse (looked)') return 'Opened a page in a real browser and looked at it';
   if (s === 'browse') return 'Opened a page in a real browser';
   if (s === 'web_search') return 'Searched the web';
   if (s === 'market_data') return 'Checked live prices';

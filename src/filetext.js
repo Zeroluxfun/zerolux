@@ -13,7 +13,7 @@ const bytes = (s) => new TextEncoder().encode(s).length;
 // again on every step an agent takes, files included, so they get a small share of the room.
 export const fileRoom = (roomUnits, rateIn) => Math.max(0, Math.min(180_000, Math.floor(((Number(roomUnits) * 0.9) / rateIn) * 0.12 * 3)));
 
-const base64 = (buf) => { const b = new Uint8Array(buf); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
+export const base64 = (buf) => { const b = new Uint8Array(buf); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
 
 // What the model is sent as the customer's message: the request, each file's text inside <file>, and each picture as
 // a picture. `room` is the bytes the files may take between them; text past it is cut, and the model is told so.
