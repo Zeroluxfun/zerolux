@@ -16,7 +16,7 @@ export const CODE_COST = 2_000; // USDG units ($0.002) set aside for one run of 
 export const CODE_RUNS = 6; // at most this many in one run of an agent
 export const CODE_CALLS = 60; // tool calls from code, over one whole run of an agent
 // Each tool's own ceiling when it is called from code, over one whole run. (Searches share the run's three.)
-export const CODE_LIMITS = { read_chain: 48, market_data: 24, fetch_url: 12, web_search: 3, calculate: 60 };
+export const CODE_LIMITS = { read_chain: 48, market_data: 24, fetch_url: 12, browse: 6, web_search: 3, calculate: 60 };
 export const CODE_TOOLS = Object.keys(CODE_LIMITS);
 const CPU_MS = 2_000, WALL_MS = 10_000, TOOL_WALL_MS = 45_000, MAX_CODE = 20_000, MAX_OUT = 6_000;
 

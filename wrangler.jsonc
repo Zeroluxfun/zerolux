@@ -10,6 +10,8 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Signer"] }, { "tag": "v2", "new_sqlite_classes": ["JobRunner"] }, { "tag": "v3", "new_sqlite_classes": ["RunRunner"] }],
   // Agents' code (src/code.js) runs in Dynamic Workers loaded through this binding. It needs the Workers Paid plan.
   "worker_loaders": [{ "binding": "LOADER" }],
+  // A real browser for agents (src/browse.js): headless Chrome on Cloudflare's network. Workers Paid includes ten hours a month.
+  "browser": { "binding": "BROWSER" },
   "triggers": { "crons": ["*/5 * * * *"] },
   // FACTORY (version 1), FACTORY2 (version 2), FACTORY3 (version 3) and TREASURY are the contracts on Robinhood Chain (4663). NEW_AGENT_VERSION is the
   // wallet version a new agent gets ("2" until version 3 is opened to everyone; a caller with the build key can ask for another with "version").

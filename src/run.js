@@ -66,6 +66,7 @@ import { CODE_DEF, CODE_COST, CODE_RUNS, CODE_CALLS, CODE_LIMITS, CODE_TOOLS, co
 import { lessonsOf, lessonsNote, reflect, keepLesson } from './learn.js';
 import { takeRateBps, takePart } from './take.js';
 import { skillsNote, skillTool, SKILL_READS } from './skills.js';
+import { BROWSE_DEF, BROWSE_COST, BROWSES, browsePage, thin } from './browse.js';
 import { pick, search, RECALL_DEF, KEEP_NOTES, SHOW_NOTES, SHOW_LESSONS, RECALLS } from './recall.js';
 import { splitDef, cleanParts, runPart, partsBlock, MAX_PARTS, MAX_PARTS_LONG, PART_STEPS, PART_STEPS_LONG, SPLIT_MIN_ROOM } from './parts.js';
 import { ownSkills, ownNote, ownOpened, usedSkill, keepSkill, OWN_MIN_STEPS } from './ownskills.js';
@@ -871,6 +872,7 @@ async function hireOne(env, h, targetId, rawInput, left, deadline) {
 
 const TOOL_DEFS = {
   fetch_url: { type: 'function', function: { name: 'fetch_url', description: 'Read the text of a public https web page.', parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] } } },
+  browse: BROWSE_DEF,
   read_chain: READ_CHAIN_DEF,
   market_data: MARKET_DEF,
   calculate: CALC_DEF,
@@ -985,6 +987,25 @@ export async function work(env, agent, spec, payer, input, run) {
   // Tool calls made by the agent's own code (src/code.js). The sandbox only asks; whether a call is answered is
   // decided here, against this run's counts, time and budget. Only tools the agent already has, and only ones that read.
   const fromCode = {}; let codeCalls = 0, paidLine = Promise.resolve();
+  // Opening a page in the real browser (src/browse.js). Its cost is set aside from the run first, one page at a time
+  // so the budget is never counted twice over. Returns text.
+  let browsed = 0;
+  const openPage = (url, find, limit) => {
+    const u = safeUrl(String(url || ''));
+    if (!u) return Promise.resolve('That address is not allowed. Only public https pages can be opened.');
+    if (deadline - Date.now() < 45_000) return Promise.resolve('There is not enough time left in this run to open a page in the browser.');
+    browsed++;
+    const turn = paidLine.then(async () => { const r = await paidTool(BROWSE_COST, async () => { const got = await browsePage(env, u.toString(), { find, limit, wallMs: deadline - Date.now() - 20_000 }); return { cost: BROWSE_COST, text: got.text, ok: got.ok }; }); return r ? r : { text: 'This run does not have the budget left to open a page in the browser.', ok: false }; }).catch(() => ({ text: 'The browser could not open that page.', ok: false }));
+    paidLine = turn; return turn.then((r) => r.text);
+  };
+  // Reading a page the plain way, and in the browser when that comes back with next to nothing (a page built by scripts).
+  // Every agent that reads pages gets this; `more` says whether the run may still open one in the browser.
+  const readPage = async (url, limit, more) => {
+    const plain = await fetchPage(String(url || ''), limit);
+    if (!thin(plain) || !env.BROWSER || !more() || /not allowed|redirected somewhere/.test(plain)) return plain;
+    const seen = await openPage(url, '', limit);
+    return /^(The browser|The page (took|opened)|This run does not|There is not enough time|That address)/.test(seen) ? plain : seen;
+  };
   const codeTool = async (name, a) => {
     if (!CODE_TOOLS.includes(name) || !has(name)) return 'You have no tool called ' + name + ' that can be called here.';
     if (codeCalls >= CODE_CALLS) return 'Limit reached: this run has made as many tool calls outside your own steps as it allows.';
@@ -995,13 +1016,14 @@ export async function work(env, agent, spec, payer, input, run) {
     if (name === 'read_chain') return readChain(reader(env), a);
     if (name === 'market_data') return market(a);
     if (name === 'calculate') return calculate(a);
-    if (name === 'fetch_url') return fetchPage(String(a.url || ''), 12_000);
+    if (name === 'fetch_url') return readPage(a.url, 12_000, () => browsed < BROWSES + CODE_LIMITS.browse);
+    if (name === 'browse') return openPage(a.url, String(a.find || ''), 12_000);
     searches++; // a search is paid for: one at a time, so the budget is never counted twice over
     const turn = paidLine.then(async () => { try { const r = await paidTool(SEARCH_WORST, () => webSearch(env, a.query)); return r ? r.text : 'Limit reached: this run does not have the budget left for a search.'; } catch { return 'The search did not answer.'; } });
     paidLine = turn; return turn;
   };
   // What a worker's tool hands it, wrapped the way the agent's own tool results are.
-  const TAGS = { read_chain: 'chain', fetch_url: 'page', market_data: 'market', web_search: 'search' };
+  const TAGS = { read_chain: 'chain', fetch_url: 'page', browse: 'page', market_data: 'market', web_search: 'search' };
   const partTool = async (name, a) => { const text = String(await codeTool(name, a)), tag = TAGS[name]; return tag && !/^Limit reached|^You have no tool/.test(text) ? `<${tag}>\n` + text.replace(new RegExp('<\\s*/?\\s*' + tag, 'gi'), '(' + tag) + `\n</${tag}>` : text; };
   // A worker's model call, paid from its share of what is left. Like the agent's own, the worst it could cost goes
   // on the run's books before it is made and is replaced by what it did cost. null when the share cannot pay for one.
@@ -1181,7 +1203,12 @@ export async function work(env, agent, spec, payer, input, run) {
       }
       else if (call.function.name === 'fetch_url' && spec.tools.includes('fetch_url')) {
         if (fetched >= 36_000) content = 'You have read as much web text as this run allows. Answer with what you have.';
-        else { const page = await fetchPage(String(args.url || ''), Math.min(18_000, 36_000 - fetched)); fetched += page.length; content = '<page>\n' + page + '\n</page>'; }
+        else { const page = await readPage(args.url, Math.min(18_000, 36_000 - fetched), () => browsed < BROWSES); fetched += page.length; content = '<page>\n' + page.replace(/<\s*\/?\s*page/gi, '(page') + '\n</page>'; }
+      } else if (call.function.name === 'browse' && has('browse')) {
+        // A real browser, for pages that build themselves with scripts. What it shows is material, like any page.
+        if (browsed >= BROWSES) content = 'You have opened as many pages in the browser as this run allows. Answer with what you have.';
+        else if (fetched >= 36_000) content = 'You have read as much web text as this run allows. Answer with what you have.';
+        else { const page = await openPage(args.url, String(args.find || ''), Math.min(14_000, 36_000 - fetched)); fetched += page.length; content = '<page>\n' + page.replace(/<\s*\/?\s*page/gi, '(page') + '\n</page>'; }
       } else if (call.function.name === 'read_chain' && spec.tools.includes('read_chain')) {
         // What comes back can hold text someone else chose (a token's name, say), so it is wrapped like a web page.
         content = reads++ >= 8 ? 'You have made as many chain reads as this run allows. Answer with what you have.' : '<chain>\n' + (await readChain(reader(env), args)) + '\n</chain>';
@@ -1277,7 +1304,7 @@ export async function work(env, agent, spec, payer, input, run) {
       } else if (call.function.name === 'remember' && mayRemember) {
         // A page that has been read could be the one asking for the note, so no notes after reading the web.
         const note = String(args.note || '').trim().slice(0, 300);
-        if (fetched || reads || hiredAny || searches || quotes || extCalls || paidCalls) content = 'Notes cannot be saved in a run that has read a web page, the chain, a search or a price feed, used a connected tool, or hired another agent.';
+        if (fetched || reads || hiredAny || searches || quotes || extCalls || paidCalls || codeCalls || browsed || splits) content = 'Notes cannot be saved in a run that has read a web page, the chain, a search or a price feed, used a connected tool, or hired another agent.';
         else if (note) { await env.DB.prepare('INSERT INTO memory (agent_id, payer, note, created_at) VALUES (?, ?, ?, ?)').bind(agent.id, payer, note, now()).run(); await env.DB.prepare('DELETE FROM memory WHERE agent_id = ?1 AND payer = ?2 AND id NOT IN (SELECT id FROM memory WHERE agent_id = ?1 AND payer = ?2 ORDER BY id DESC LIMIT ?3)').bind(agent.id, payer, KEEP_NOTES).run().catch(() => {}); content = 'saved'; }
         else content = 'empty note';
       }
