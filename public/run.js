@@ -49,6 +49,7 @@ else {
     $('#rn-proof').hidden = false; $('#rn-proof').href = '/p/' + d.run;
     $('#rn-private').textContent = 'Published by whoever received it.';
   } else {
+    $('#rn-checks').hidden = true;
     $('#rn-private').textContent = 'The answer is private. Only its fingerprint is public, so anyone holding the answer can prove it is the one this run delivered. Whoever received it can publish it from the agent\'s page within a day of the run.';
   }
   $('#rn-body').hidden = false;
