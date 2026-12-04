@@ -517,7 +517,13 @@ async function pageAgent() {
   const payText = () => 'Pay ' + usd(A.price) + (pendingTest ? ' and run test ' + pendingTest : thread() ? ' and reply' : ' and run');
   const drawFollow = () => { const t = pendingTest ? null : thread(); if ($('#followbar')) $('#followbar').hidden = !t; $('#input').placeholder = t ? 'Reply to the answer: ask for a change, or for the next thing.' : (A.input_hint || 'What should it work on?'); if (!$('#pay').disabled) $('#pay').textContent = payText(); };
   // After an answer: remember that it can be replied to, and clear the box for the reply.
-  const setThread = (d) => { try { d && d.follow ? sessionStorage.setItem(FKEY, JSON.stringify({ after: d.run, follow: d.follow.token, until: d.follow.until })) : sessionStorage.removeItem(FKEY); } catch {} if (d && d.follow) $('#input').value = ''; if (d && pendingTest) { pendingTest = null; if (d.test) $('#receipt').append(' · Test ' + d.test.n + (d.test.pass ? ' passed' : ' failed') + (d.test.why ? ': ' + d.test.why : '')); else $('#receipt').append(' · The answer could not be graded this time. Run the test again.'); } drawFollow(); };
+  // How the answer was made (src/trail.js): the steps the agent took, under its answer.
+  const drawWork = (d) => {
+    const box = $('#worked'); if (!box) return;
+    const w = d && d.work; box.hidden = !w;
+    if (w) box.replaceChildren(el('p', { class: 'lbl', text: 'How it worked' + (w.seconds ? ' · ' + w.seconds + ' seconds' : '') }), el('ol', {}, ...w.steps.map((t) => el('li', { text: t }))), d.run ? el('a', { class: 'u note', href: '/api/runs/' + d.run, target: '_blank', rel: 'noopener', text: 'The public receipt for this run' }) : '');
+  };
+  const setThread = (d) => { drawWork(d); try { d && d.follow ? sessionStorage.setItem(FKEY, JSON.stringify({ after: d.run, follow: d.follow.token, until: d.follow.until })) : sessionStorage.removeItem(FKEY); } catch {} if (d && d.follow) $('#input').value = ''; if (d && pendingTest) { pendingTest = null; if (d.test) $('#receipt').append(' · Test ' + d.test.n + (d.test.pass ? ' passed' : ' failed') + (d.test.why ? ': ' + d.test.why : '')); else $('#receipt').append(' · The answer could not be graded this time. Run the test again.'); } drawFollow(); };
   // Pressing "Run this test" puts the test's request in the box; the pay button then sends it as that test.
   window.zlRunTest = (t) => { pendingTest = t.n; $('#input').value = t.ask; drawFollow(); $('#hire').scrollIntoView({ behavior: 'smooth', block: 'center' }); say('Test ' + t.n + ' is ready. It is an ordinary paid run: press the pay button to run it.', 'ok'); };
   $('#input').addEventListener('input', () => { if (pendingTest && !$('#input').value.trim()) { pendingTest = null; drawFollow(); say(''); } });

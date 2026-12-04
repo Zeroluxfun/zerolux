@@ -5,6 +5,7 @@ import { getAddress, toFunctionSelector } from 'viem';
 import { reader, walletAbi, wallet3Abi, usdgAbi, registryAbi, factoryOf, operatorAddress, USDG, CHAIN_ID, EXPLORER, IDENTITY } from './chain.js';
 import { lessonsOf } from './learn.js';
 import { ownSkills } from './ownskills.js';
+import { trailOf } from './trail.js';
 import { scoreOf, scoresFor } from './tests.js';
 import { json, MODELS, TOOLS, TOOL_FLOOR, modelsFor, newAgentVersion } from './line.js';
 import { RATES, NETWORK_COST, networkCost, RECEIPT_FORMULA, RUN_SPEC, budgetFor } from './run.js';
@@ -197,7 +198,7 @@ async function relations(env, rows) {
   }
 }
 
-const RECEIPT_COLS = 'r.id, r.agent_id, r.payer, r.paid, r.cost, r.status, r.pay_tx, r.charge_tx, r.attempts, r.tokens_in, r.tokens_out, r.input_hash, r.output_hash, r.created_at, r.finished_at, r.form, r.receipt_hash, r.model_id, r.refund_tx, r.refunded, r.parent, r.sub_paid, r.tap, r.take, r.follows, a.created_at AS agent_made, a.name, a.wallet, ' + RUN_SPEC + ' AS spec, COALESCE(r.rev, 1) AS rev, a.v, a.stats';
+const RECEIPT_COLS = 'r.id, r.agent_id, r.payer, r.paid, r.cost, r.status, r.pay_tx, r.charge_tx, r.attempts, r.tokens_in, r.tokens_out, r.input_hash, r.output_hash, r.created_at, r.finished_at, r.steps, r.thought, r.form, r.receipt_hash, r.model_id, r.refund_tx, r.refunded, r.parent, r.sub_paid, r.tap, r.take, r.follows, a.created_at AS agent_made, a.name, a.wallet, ' + RUN_SPEC + ' AS spec, COALESCE(r.rev, 1) AS rev, a.v, a.stats';
 const SHOWN = "('ran', 'billed', 'unpaid', 'refunding', 'refunded')";
 
 // GET /api/runs/{id}: the public receipt for one paid run. Anyone can recompute the charge from it.
@@ -226,6 +227,8 @@ function receiptOf(env, r) {
     run: r.id, status: r.status, // `revision` is the version of the agent this run worked under and `spec_hash` that version's fingerprint (GET /api/agents/{id}/revisions lists them all).
     agent: { id: r.agent_id, name: r.name, wallet: r.wallet, spec_hash: storedHash(r.spec), revision: r.rev },
     payer: r.payer, paid: String(r.paid), payment_tx: r.pay_tx, charge_tx: r.charge_tx, created_at: r.created_at, finished_at: r.finished_at,
+    // How the answer was made, in plain words: tools used, in order, and how long it took (src/trail.js). No customer text.
+    ...(trailOf(r) ? { work: trailOf(r) } : {}),
     model: r.model_id || MODELS[model].id, attempts: r.attempts, tokens_in: r.tokens_in, tokens_out: r.tokens_out, rates: RATES[model],
     // cost = what the model calls cost (never less than tokens x rates) + the network charge; the wallet is charged cost + fee.
     network_cost: String(networkCost(r.v)), cost: r.cost == null ? null : String(r.cost), markup_bps: markup, fee: fee == null ? null : String(fee),

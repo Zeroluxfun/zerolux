@@ -989,7 +989,7 @@ export async function work(env, agent, spec, payer, input, run) {
   const fromCode = {}; let codeCalls = 0, paidLine = Promise.resolve();
   // Opening a page in the real browser (src/browse.js). Its cost is set aside from the run first, one page at a time
   // so the budget is never counted twice over. Returns text.
-  let browsed = 0;
+  let browsed = 0, viaBrowser = false;
   const openPage = (url, find, limit) => {
     const u = safeUrl(String(url || ''));
     if (!u) return Promise.resolve('That address is not allowed. Only public https pages can be opened.');
@@ -1004,6 +1004,7 @@ export async function work(env, agent, spec, payer, input, run) {
     const plain = await fetchPage(String(url || ''), limit);
     if (!thin(plain) || !env.BROWSER || !more() || /not allowed|redirected somewhere/.test(plain)) return plain;
     const seen = await openPage(url, '', limit);
+    viaBrowser = !/^(The browser|The page (took|opened)|This run does not|There is not enough time|That address)/.test(seen);
     return /^(The browser|The page (took|opened)|This run does not|There is not enough time|That address)/.test(seen) ? plain : seen;
   };
   const codeTool = async (name, a) => {
@@ -1203,7 +1204,7 @@ export async function work(env, agent, spec, payer, input, run) {
       }
       else if (call.function.name === 'fetch_url' && spec.tools.includes('fetch_url')) {
         if (fetched >= 36_000) content = 'You have read as much web text as this run allows. Answer with what you have.';
-        else { const page = await readPage(args.url, Math.min(18_000, 36_000 - fetched), () => browsed < BROWSES); fetched += page.length; content = '<page>\n' + page.replace(/<\s*\/?\s*page/gi, '(page') + '\n</page>'; }
+        else { const page = await readPage(args.url, Math.min(18_000, 36_000 - fetched), () => browsed < BROWSES); if (viaBrowser) { trace[trace.length - 1] = 'fetch_url (in the browser)'; viaBrowser = false; } fetched += page.length; content = '<page>\n' + page.replace(/<\s*\/?\s*page/gi, '(page') + '\n</page>'; }
       } else if (call.function.name === 'browse' && has('browse')) {
         // A real browser, for pages that build themselves with scripts. What it shows is material, like any page.
         if (browsed >= BROWSES) content = 'You have opened as many pages in the browser as this run allows. Answer with what you have.';

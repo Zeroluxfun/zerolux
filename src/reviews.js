@@ -8,6 +8,7 @@
 //   POST   /api/runs/:id/review  {"token", "stars": 1..5, "text"?}   -> saved once; a second one is refused
 //   DELETE /api/runs/:id/review  x-build-key                         -> Zero Lux hides one (abuse, private details)
 //   GET    /api/agents/:id        -> agent.rating {count, average} and reviews [{stars, text, created_at, run}]
+import { trailOf } from './trail.js';
 import { json, allow, clientKey, readJson } from './line.js';
 import { followOf } from './follow.js';
 import { resultOfRun } from './tests.js';
@@ -44,6 +45,9 @@ export async function withReview(env, res) {
     // A test run's verdict (src/tests.js).
     const verdict = await resultOfRun(env, d.run);
     if (verdict) { d.test = verdict; changed = true; }
+    // How the answer was made, in plain words (src/trail.js).
+    const work = trailOf(await env.DB.prepare('SELECT steps, thought, created_at, finished_at FROM runs WHERE id = ?').bind(d.run).first().catch(() => null));
+    if (work) { d.work = work; changed = true; }
     if (!changed) return res;
     return new Response(JSON.stringify(d), { status: 200, headers: res.headers });
   } catch { return res; }
