@@ -113,3 +113,30 @@ test('a program that fails is marked on the run\'s steps and its error kept with
     assert.deepEqual(JSON.parse(row.steps), ['run_code (failed: ReferenceError)']); assert.equal(row.code_notes, 'ReferenceError: rows is not defined\n');
   } finally { m.done(); }
 });
+
+test('an agent thinks before it acts, within a share of its budget, and carries its thinking through its tool calls', async () => {
+  const think = (r, tokens) => ({ ...r, usage: { ...r.usage, completion_tokens_details: { reasoning_tokens: tokens } } });
+  const withDetails = (r) => { r.choices[0].message.reasoning_details = [{ type: 'reasoning.text', text: 'plan', signature: 'sig' }]; return r; };
+  const go = async (room, script, spec = SPEC) => { const e = { ...env(), THINK: 'all' }; start(e); const m = model(async () => script.shift()); try { await work(e, { id: 7 }, spec, PAYER, 'Add these up.', { id: ID, room }).catch(() => {}); return m.asked; } finally { m.done(); } };
+  // A run with room: the first step may think 2,000 tokens, with room added for the answer on top.
+  const rich = await go(5_000_000, [think(withDetails(call('calculate', { expression: '2+2' })), 900), say('Four.'), say('{"ok": true}')]);
+  assert.deepEqual(rich[0].reasoning, { max_tokens: 2_000 }); assert.equal(rich[0].max_tokens, 6_000);
+  assert.deepEqual(rich[1].reasoning, { max_tokens: 1_200 });
+  assert.deepEqual(rich[1].messages.find((x) => x.tool_calls).reasoning_details, [{ type: 'reasoning.text', text: 'plan', signature: 'sig' }]); // handed back as it came
+  assert.equal(rich[2].reasoning.effort, 'low'); // the check of the draft is its own, small call
+  // Thinking stops once it has taken its tenth of the run: here the first step used it all.
+  const tight = await go(60_000, [think(call('calculate', { expression: '2+2' }), 12_000), say('Four.'), say('{"ok": true}')]);
+  assert.ok(tight[0].reasoning); assert.equal(tight[1].reasoning, undefined); assert.equal(tight[1].max_tokens, 4_000);
+  // A run that can spare less than the least a model accepts does not think at all.
+  const poor = await go(9_000, [say('Four.'), say('{"ok": true}')], { ...SPEC, model: 'smart' });
+  assert.equal(poor[0]?.reasoning, undefined);
+  // Switched on by agent number while it is being proven: another agent's run does not think.
+  const e2 = { ...env(), THINK: '10,12' }; start(e2); const m2 = model(async () => say('Four.')); try { await work(e2, { id: 7 }, SPEC, PAYER, 'Add.', { id: ID, room: 5_000_000 }).catch(() => {}); assert.equal(m2.asked[0].reasoning, undefined); } finally { m2.done(); }
+  const e3 = { ...env(), THINK: '10,12' }; start(e3); const m3 = model(async () => say('Four.')); try { await work(e3, { id: 12 }, SPEC, PAYER, 'Add.', { id: ID, room: 5_000_000 }).catch(() => {}); assert.ok(m3.asked[0].reasoning); } finally { m3.done(); }
+});
+
+test('a model that refuses to think is asked again without it, and the run goes on', async () => {
+  const e = { ...env(), THINK: 'all' }; start(e); const asked = [], real = globalThis.fetch; let n = 0;
+  globalThis.fetch = async (url, init) => { const b = JSON.parse(init.body); asked.push(b); n++; if (n === 1) return Response.json({ error: 'thinking not supported' }, { status: 400 }); return Response.json(n === 2 ? say('Four.') : say('{"ok": true}')); };
+  try { const out = await work(e, { id: 7 }, SPEC, PAYER, 'Add these up.', { id: ID, room: 5_000_000 }); assert.equal(out, 'Four.'); assert.ok(asked[0].reasoning); assert.equal(asked[1].reasoning, undefined); assert.equal(asked[1].max_tokens, asked[0].max_tokens); } finally { globalThis.fetch = real; }
+});

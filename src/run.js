@@ -880,6 +880,8 @@ const TOOL_DEFS = {
   remember: { type: 'function', function: { name: 'remember', description: 'Save one short note about this customer for future runs. Only for things the customer told you themselves.', parameters: { type: 'object', properties: { note: { type: 'string' } }, required: ['note'] } } },
 };
 const bytes = (s) => new TextEncoder().encode(s).length;
+// Thinking (see the run loop): tokens for the first step and for later ones, the least a model accepts, and the share of a run's budget it may take.
+export const THINK_FIRST = 2_000, THINK_STEP = 1_200, THINK_MIN = 1_024, THINK_SHARE = 0.1;
 
 // `run.room` is what this attempt may spend on the model, in USDG units. Before every
 // model call the worst it could cost is added to the row's `spent`; afterwards that is
@@ -1057,7 +1059,7 @@ export async function work(env, agent, spec, payer, input, run) {
     await book(r.cost - worst); used += r.cost - worst;
     return r;
   };
-  const size = () => messages.reduce((n, m) => n + (typeof m.content === 'string' ? bytes(m.content) : Array.isArray(m.content) ? m.content.reduce((k, part) => k + (part.type === 'text' ? bytes(part.text) : IMAGE_ROOM), 0) : 0) + bytes(JSON.stringify(m.tool_calls || '')), 0);
+  const size = () => messages.reduce((n, m) => n + (typeof m.content === 'string' ? bytes(m.content) : Array.isArray(m.content) ? m.content.reduce((k, part) => k + (part.type === 'text' ? bytes(part.text) : IMAGE_ROOM), 0) : 0) + bytes(JSON.stringify(m.tool_calls || '')) + (m.reasoning_details ? bytes(JSON.stringify(m.reasoning_details)) : 0), 0);
   // What this run can spare for another agent: its room, less what it has spent and paid out, less enough to write its own answer afterwards.
   const hireNow = async (agentId, text) => {
     // (the hired agent's answer comes back clipped to HIRED_CHARS, and reading it is paid for out of what is kept here)
@@ -1071,6 +1073,9 @@ export async function work(env, agent, spec, payer, input, run) {
   };
   for (const agentId of run.devHire || []) { const r = await hireNow(agentId, input); messages.push({ role: 'user', content: r.text }); } // local testing only
 
+  // Thinking is switched on by THINK: 'all', or a list of agent numbers while it is being proven on real runs.
+  const thinkFor = String(env.THINK || '').split(',').map((x) => x.trim());
+  let thinking = !run.sub && (thinkFor.includes('all') || thinkFor.includes(String(agent.id))), thought = 0; // whether this run thinks, and what its thinking has cost so far
   let draft = null, checked = false; // an answer that is already good enough to deliver, and whether it has been checked
   let carry = '', pieces = 0; // an answer the model was cut off in the middle of, and how many times it has been asked to go on
   const sofar = () => draft || carry.trim().slice(0, 24_000) || null; // the best there is to deliver if the run can go no further
@@ -1085,19 +1090,33 @@ export async function work(env, agent, spec, payer, input, run) {
     const affordable = Math.floor(left / rate.out);
     if (affordable < 200) { if (sofar()) return sofar(); throw new Error('out of budget'); }
     const last = step === steps - 1 || affordable < 700;
-    const max_tokens = Math.min(4000, affordable);
+    // Thinking: before it picks a tool or writes, the agent reasons about the job. It is paid for like any other
+    // output, out of this run's budget, so it is given only what the run can spare: at most a quarter of what this
+    // step could afford, and no more over the whole run than a tenth of what the run may spend. A cheap run thinks
+    // briefly on its first steps; a dear one thinks properly throughout. (THINK_MIN is the least the models accept.)
+    const thinkLeft = Math.floor((Math.floor(run.room * 0.9) * THINK_SHARE - thought) / rate.out);
+    const think = thinking && !last ? Math.min(step === 0 ? THINK_FIRST : THINK_STEP, Math.floor(affordable / 4), thinkLeft) : 0;
+    const reasoning = think >= THINK_MIN ? { reasoning: { max_tokens: think } } : {};
+    const max_tokens = Math.min(4000 + (reasoning.reasoning ? think : 0), affordable);
     const worst = inputUnits + Math.ceil(max_tokens * rate.out);
     await book(worst); used += worst;
     // If this call fails or the request dies here, the worst case stays on the books.
     let out;
-    try { out = await chat(env, { model: MODELS[spec.model].id, messages, max_tokens, ...(tools.length ? { tools, tool_choice: last ? 'none' : 'auto' } : {}) }, Math.min(long ? 120_000 : 60_000, timeLeft - 3_000)); }
-    catch (e) { if (sofar()) return sofar(); throw e; }
+    const ask = (extra) => chat(env, { model: MODELS[spec.model].id, messages, max_tokens, ...extra, ...(tools.length ? { tools, tool_choice: last ? 'none' : 'auto' } : {}) }, Math.min(long ? 120_000 : 60_000, timeLeft - 3_000));
+    try { out = await ask(reasoning); }
+    catch (e0) {
+      // A model that will not take the request with thinking is asked again without it, and the run goes on without.
+      if (!reasoning.reasoning || deadline - Date.now() < 20_000) { if (sofar()) return sofar(); throw e0; }
+      thinking = false;
+      try { out = await ask({}); } catch (e) { if (sofar()) return sofar(); throw e; }
+    }
     const u = out.usage || {};
     const reported = Math.ceil(Number(u.cost) * 1e6);
     const counted = Math.ceil((u.prompt_tokens || 0) * rate.in + (u.completion_tokens || 0) * rate.out);
     const actual = Number.isFinite(reported) && reported > 0 ? Math.max(reported, counted) : counted > 0 ? counted : worst;
     await book(actual - worst); used += actual - worst;
     if (u.prompt_tokens || u.completion_tokens) await env.DB.prepare("UPDATE runs SET tokens_in = tokens_in + ?, tokens_out = tokens_out + ? WHERE id = ? AND status = 'running'").bind(u.prompt_tokens || 0, u.completion_tokens || 0, run.id).run(); // a closed run's receipt no longer changes
+    thought += Math.ceil((u.completion_tokens_details?.reasoning_tokens || 0) * rate.out);
 
     const msg = out.choices[0].message;
     if (!msg.tool_calls?.length) {
@@ -1145,7 +1164,8 @@ export async function work(env, agent, spec, payer, input, run) {
       messages.push({ role: 'user', content: '<review>\nA check of your draft against the request found these gaps:\n- ' + gaps.join('\n- ') + '\n</review>\nWrite the whole answer again with every gap closed, using your tools if you need to. Reply with the finished answer only, not a note about what changed.' });
       continue;
     }
-    messages.push({ role: 'assistant', content: msg.content || '', tool_calls: msg.tool_calls });
+    // (its thinking goes back with its tool calls, as the models require, so it can carry on from where it was)
+    messages.push({ role: 'assistant', content: msg.content || '', tool_calls: msg.tool_calls, ...(msg.reasoning_details ? { reasoning_details: msg.reasoning_details } : {}) });
     for (const [i, call] of msg.tool_calls.entries()) {
       let args = {}; try { args = JSON.parse(call.function.arguments || '{}'); } catch {}
       let content = 'unknown tool';
