@@ -1075,7 +1075,7 @@ export async function work(env, agent, spec, payer, input, run) {
 
   // Thinking is switched on by THINK: 'all', or a list of agent numbers while it is being proven on real runs.
   const thinkFor = String(env.THINK || '').split(',').map((x) => x.trim());
-  let thinking = !run.sub && (thinkFor.includes('all') || thinkFor.includes(String(agent.id))), thought = 0; // whether this run thinks, and what its thinking has cost so far
+  let thinking = !run.sub && (thinkFor.includes('all') || thinkFor.includes(String(agent.id))), thought = 0, refused = false; // whether this run thinks, and what its thinking has cost so far
   let draft = null, checked = false; // an answer that is already good enough to deliver, and whether it has been checked
   let carry = '', pieces = 0; // an answer the model was cut off in the middle of, and how many times it has been asked to go on
   const sofar = () => draft || carry.trim().slice(0, 24_000) || null; // the best there is to deliver if the run can go no further
@@ -1107,7 +1107,7 @@ export async function work(env, agent, spec, payer, input, run) {
     catch (e0) {
       // A model that will not take the request with thinking is asked again without it, and the run goes on without.
       if (!reasoning.reasoning || deadline - Date.now() < 20_000) { if (sofar()) return sofar(); throw e0; }
-      thinking = false;
+      thinking = false; refused = true;
       try { out = await ask({}); } catch (e) { if (sofar()) return sofar(); throw e; }
     }
     const u = out.usage || {};
@@ -1116,7 +1116,10 @@ export async function work(env, agent, spec, payer, input, run) {
     const actual = Number.isFinite(reported) && reported > 0 ? Math.max(reported, counted) : counted > 0 ? counted : worst;
     await book(actual - worst); used += actual - worst;
     if (u.prompt_tokens || u.completion_tokens) await env.DB.prepare("UPDATE runs SET tokens_in = tokens_in + ?, tokens_out = tokens_out + ? WHERE id = ? AND status = 'running'").bind(u.prompt_tokens || 0, u.completion_tokens || 0, run.id).run(); // a closed run's receipt no longer changes
-    thought += Math.ceil((u.completion_tokens_details?.reasoning_tokens || 0) * rate.out);
+    // What it thought is kept with the run (tokens; -1 once a model has refused to think), so it can be seen that it did.
+    const rt = u.completion_tokens_details?.reasoning_tokens || 0;
+    thought += Math.ceil(rt * rate.out);
+    if (rt || refused) await env.DB.prepare('UPDATE runs SET thought = CASE WHEN ?2 = 1 AND COALESCE(thought, 0) = 0 THEN -1 ELSE MAX(COALESCE(thought, 0), 0) + ?1 END WHERE id = ?3').bind(rt, refused ? 1 : 0, run.id).run().catch(() => {});
 
     const msg = out.choices[0].message;
     if (!msg.tool_calls?.length) {
