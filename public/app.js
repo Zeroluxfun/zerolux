@@ -392,9 +392,9 @@ async function pageAgent() {
     $('#lessons-view')?.replaceChildren(...(A.learns ? [el('p', { class: 'lbl', text: 'Lessons it wrote for itself from its own runs' }), ...(learnt.length ? learnt.map(lessonRow) : [el('p', { class: 'note', text: 'None yet. It writes one when a run teaches it something.' })])] : []));
     // The harness, for its owner: what this agent could still switch on, in one signed change (the same one the edit form makes).
     if ($('#upbox') && A.upgrade && A.status !== 'retired') {
-      const U = A.upgrade, parts = [U.code ? 'write programs that use its own tools, so a job with many lookups is done in one step' : '', U.learn ? 'learn from its runs: keep lessons, and write itself skills it reuses' : ''].filter(Boolean);
+      const U = A.upgrade, parts = [U.browse ? 'open pages in a real browser and look at them, for charts and pages a plain read cannot see' : '', U.code ? 'write programs that use its own tools, so a job with many lookups is done in one step' : '', U.learn ? 'learn from its runs: keep lessons, and write itself skills it reuses' : ''].filter(Boolean);
       $('#up-what').textContent = 'This agent can do more. Upgrading lets it ' + parts.join(', and ') + '.';
-      $('#up-cost').textContent = 'What it costs, from each run\'s own budget: ' + [U.code ? 'about a fifth of a cent for each program it runs' : '', U.learn ? 'one look back after a run' + (U.smart ? ', which on this model is a few cents and comes out of your profit on that run' : ', a fraction of a cent on this model') : ''].filter(Boolean).join('; ') + '. Lessons and skills are public on this page, and you can remove any of them. To change it back, use Edit below.';
+      $('#up-cost').textContent = 'What it costs, from each run\'s own budget: ' + [U.browse ? 'a twentieth of a cent for each page opened in the browser, and a little more when it looks at one' : '', U.code ? 'about a fifth of a cent for each program it runs' : '', U.learn ? 'one look back after a run' + (U.smart ? ', which on this model is a few cents and comes out of your profit on that run' : ', a fraction of a cent on this model') : ''].filter(Boolean).join('; ') + '. Lessons and skills are public on this page, and you can remove any of them. To change it back, use Edit below.';
       const mineToo = () => { try { eth()?.request({ method: 'eth_accounts' }).then((got) => { if ((got || []).some((w) => String(w).toLowerCase() === ownerKey(A)) || location.hash === '#upgrade') $('#upbox').hidden = false; }).catch(() => {}); } catch {} if (location.hash === '#upgrade') $('#upbox').hidden = false; };
       mineToo();
       $('#up-go').onclick = async () => {
@@ -403,7 +403,7 @@ async function pageAgent() {
         try {
           const from = await connect();
           if (from.toLowerCase() !== ownerKey(A)) throw new Error('Connect the wallet that owns this agent (' + short(A.owner) + ').');
-          const want = { ...(U.code ? { tools: [...A.tools, 'run_code'] } : {}), ...(U.learn ? { learn: true } : {}) }, path = '/api/agents/' + id + '/spec';
+          const more = [...(U.browse ? ['browse'] : []), ...(U.code ? ['run_code'] : [])], want = { ...(more.length ? { tools: [...A.tools, ...more] } : {}), ...(U.learn ? { learn: true } : {}) }, path = '/api/agents/' + id + '/spec';
           const first = await api(path, { prepare: true, ...want });
           if (!first.ok) throw new Error(first.data.error || 'That did not go through. Try again.');
           const asHex = '0x' + [...new TextEncoder().encode(first.data.message)].map((v) => v.toString(16).padStart(2, '0')).join('');

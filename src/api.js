@@ -146,7 +146,8 @@ function view(env, a, full) {
   // The harness: learning, and the code tool where the agent has something for code to read with and is priced to
   // afford it. `upgrade` says what its owner could still switch on (the page offers it in one click); `harness` that nothing is left.
   const canCode = !spec.tools.includes('run_code') && a.price >= 100_000 && spec.tools.some((t) => ['read_chain', 'market_data', 'fetch_url', 'web_search', 'calculate'].includes(t));
-  if (canCode || !spec.learn) v.upgrade = { code: canCode, learn: !spec.learn, smart: spec.model !== 'fast' };
+  const canBrowse = spec.tools.includes('fetch_url') && !spec.tools.includes('browse'); // a real browser it can also look with (src/browse.js)
+  if (canCode || canBrowse || !spec.learn) v.upgrade = { code: canCode, browse: canBrowse, learn: !spec.learn, smart: spec.model !== 'fast' };
   else v.harness = true;
   v.skills = (spec.skills || []).map((k) => ({ name: k.name, description: k.description, ...(full ? { body: k.body } : {}) }));
   if (full) Object.assign(v, { job: spec.job, instructions: spec.instructions, input_hint: spec.input_hint, model_key: spec.model, create_tx: a.create_tx,
