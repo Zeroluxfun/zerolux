@@ -342,7 +342,7 @@ async function pageAgent() {
     if ($('#vo-note')) $('#vo-note').hidden = !A.verified_only;
     if ($('#voform') && !$('#voform').dataset.touched) $('#vo-on').checked = !!A.verified_only;
     const RV = r.data.reviews || [];
-    if ($('#reviews')) { $('#reviews').hidden = !RV.length; $('#rv-list').replaceChildren(...RV.map((x) => el('div', { class: 'rv' }, el('div', { class: 'row', style: 'gap:10px' }, el('b', { class: 'rv-s', text: '★'.repeat(x.stars) + '☆'.repeat(5 - x.stars) }), el('span', { class: 'note', text: x.created_at.slice(0, 10) }), el('a', { class: 'note', href: '/api/runs/' + x.run, target: '_blank', rel: 'noopener', text: 'Receipt' })), x.text ? el('p', { text: x.text }) : null))); }
+    if ($('#reviews')) { $('#reviews').hidden = !RV.length; $('#rv-list').replaceChildren(...RV.map((x) => el('div', { class: 'rv' }, el('div', { class: 'row', style: 'gap:10px' }, el('b', { class: 'rv-s', text: '★'.repeat(x.stars) + '☆'.repeat(5 - x.stars) }), el('span', { class: 'note', text: x.created_at.slice(0, 10) }), el('a', { class: 'note', href: '/r/' + x.run, target: '_blank', rel: 'noopener', text: 'Receipt' })), x.text ? el('p', { text: x.text }) : null))); }
     if ($('#sm-state')) { const S = A.sample; $('#sm-state').textContent = S?.on ? `On: ${S.used_today} of ${S.per_day} used today.` + (S.funded ? '' : ' Paused: the credit that pays for samples does not cover a run. Add credit by card, then save again.') : 'Off.'; if (!$('#sampleform').dataset.touched) { $('#sm-on').checked = !!S?.on; if (S) $('#sm-day').value = S.per_day; } }
     $('#l-income').textContent = usd(s.income); $('#l-cost').textContent = usd(s.charged); $('#l-profit').textContent = usd(s.profit); $('#l-runs').textContent = A.runs;
     const who = A.customers; if (who) $('#l-who').textContent = who.payers ? `${who.outside_payers} outside ${who.outside_payers === 1 ? 'customer has' : 'customers have'} paid ${usd(who.from_outside)}${who.top_outside_share != null ? `, the largest of them ${who.top_outside_share}% of that` : ''}. ${usd(who.from_insiders)} came from the owner, a pledge holder or Zero Lux's own test wallet.` : 'No one has paid this agent yet.';
@@ -368,7 +368,7 @@ async function pageAgent() {
             el('div', { class: 'row', style: 'gap:10px;justify-content:space-between' }, el('span', { class: 'lbl', text: 'Test ' + t.n }), el('span', { class: 'tv ' + state[1], text: state[0] })),
             el('p', { text: t.ask.length > 260 ? t.ask.slice(0, 260) + '…' : t.ask }),
             el('p', { class: 'note', text: 'A good answer must contain: ' + t.expect }),
-            r ? el('p', { class: 'note' }, r.why ? r.why + ' ' : '', el('a', { class: 'u', href: '/api/runs/' + r.run, target: '_blank', rel: 'noopener', text: 'The run it came from' })) : '',
+            r ? el('p', { class: 'note' }, r.why ? r.why + ' ' : '', el('a', { class: 'u', href: '/r/' + r.run, target: '_blank', rel: 'noopener', text: 'The run it came from' })) : '',
             el('div', { class: 'row' }, go));
         }));
       }
@@ -419,7 +419,7 @@ async function pageAgent() {
     const ownRow = (k) => {
       const b = el('button', { class: 'lforget', type: 'button', text: 'Remove', title: 'The owner can remove a skill' });
       const row = el('details', {}, el('summary', { class: 'note', text: k.name + ': ' + k.description }),
-        el('p', { class: 'note', style: 'margin-top:8px' }, 'Opened ' + k.uses + (k.uses === 1 ? ' time' : ' times') + (k.version > 1 ? ' · improved ' + (k.version - 1) + (k.version === 2 ? ' time' : ' times') : '') + ' · ', k.run ? el('a', { class: 'u', href: '/api/runs/' + k.run, target: '_blank', rel: 'noopener', text: 'the run it came from' }) : '', ' ', b),
+        el('p', { class: 'note', style: 'margin-top:8px' }, 'Opened ' + k.uses + (k.uses === 1 ? ' time' : ' times') + (k.version > 1 ? ' · improved ' + (k.version - 1) + (k.version === 2 ? ' time' : ' times') : '') + ' · ', k.run ? el('a', { class: 'u', href: '/r/' + k.run, target: '_blank', rel: 'noopener', text: 'the run it came from' }) : '', ' ', b),
         el('pre', { style: 'margin-top:8px;max-height:260px;overflow:auto', text: k.body || '' }));
       b.addEventListener('click', () => forget(k, row, b, 'own-skills')); return row;
     };
@@ -444,7 +444,7 @@ async function pageAgent() {
       ? el('p', {}, `${lien.bps / 100}% of this agent's profit is pledged to `, addr(lien.payee), `. Paid so far ${usd(lien.paid)}${lien.cap !== '0' ? ' of ' + usd(lien.cap) : ', with no cap'}; ${usd(lien.unpaid)} waiting to be sent. `, el('button', { class: 'pill quiet sm', id: 'settle', text: 'Send it now' }))
       : el('p', { class: 'note', text: 'No share of this agent\'s profit is pledged. Its owner keeps all of it.' }));
     $('#settle')?.addEventListener('click', () => act('settleLien', ''));
-    $('#recent').replaceChildren(...(r.data.recent.length ? r.data.recent.map((x) => el('tr', {}, el('td', { text: x.created_at.slice(0, 16).replace('T', ' ') }), el('td', { class: 'mono', text: short(x.payer) }), el('td', { text: usd(x.paid) }), el('td', { text: x.cost == null ? '' : usd(Math.round(x.cost * (1 + cfg.markupBps / 1e4))) }), el('td', {}, tx(x.pay_tx)), el('td', {}, el('a', { href: '/api/runs/' + x.id, text: 'open', target: '_blank', rel: 'noopener' })))) : [el('tr', {}, el('td', { colspan: '6', class: 'note', text: 'No paid runs yet.' }))]));
+    $('#recent').replaceChildren(...(r.data.recent.length ? r.data.recent.map((x) => el('tr', {}, el('td', { text: x.created_at.slice(0, 16).replace('T', ' ') }), el('td', { class: 'mono', text: short(x.payer) }), el('td', { text: usd(x.paid) }), el('td', { text: x.cost == null ? '' : usd(Math.round(x.cost * (1 + cfg.markupBps / 1e4))) }), el('td', {}, tx(x.pay_tx)), el('td', {}, el('a', { href: '/r/' + x.id, text: 'open', target: '_blank', rel: 'noopener' })))) : [el('tr', {}, el('td', { colspan: '6', class: 'note', text: 'No paid runs yet.' }))]));
     $('#o-avail').textContent = usd(s.withdrawable); $('#o-held').textContent = lien ? usd(BigInt(s.balance || 0) - BigInt(s.withdrawable || 0)) : usd(0);
     $('#pause').textContent = s.paused ? 'Resume runs' : 'Pause runs'; $('#pause').dataset.next = s.paused ? '0' : '1';
     $('#lienform').hidden = !!lien; $('#endlien').hidden = !lien;
@@ -521,7 +521,7 @@ async function pageAgent() {
   const drawWork = (d) => {
     const box = $('#worked'); if (!box) return;
     const w = d && d.work; box.hidden = !w;
-    if (w) box.replaceChildren(el('p', { class: 'lbl', text: 'How it worked' + (w.seconds ? ' · ' + w.seconds + ' seconds' : '') }), el('ol', {}, ...w.steps.map((t) => el('li', { text: t }))), d.run ? el('a', { class: 'u note', href: '/api/runs/' + d.run, target: '_blank', rel: 'noopener', text: 'The public receipt for this run' }) : '');
+    if (w) box.replaceChildren(el('p', { class: 'lbl', text: 'How it worked' + (w.seconds ? ' · ' + w.seconds + ' seconds' : '') }), el('ol', {}, ...w.steps.map((t) => el('li', { text: t }))), d.run ? el('a', { class: 'u note', href: '/r/' + d.run, target: '_blank', rel: 'noopener', text: 'This run\'s page: how it worked and its receipt' }) : '');
   };
   const setThread = (d) => { drawWork(d); try { d && d.follow ? sessionStorage.setItem(FKEY, JSON.stringify({ after: d.run, follow: d.follow.token, until: d.follow.until })) : sessionStorage.removeItem(FKEY); } catch {} if (d && d.follow) $('#input').value = ''; if (d && pendingTest) { pendingTest = null; if (d.test) $('#receipt').append(' · Test ' + d.test.n + (d.test.pass ? ' passed' : ' failed') + (d.test.why ? ': ' + d.test.why : '')); else $('#receipt').append(' · The answer could not be graded this time. Run the test again.'); } drawFollow(); };
   // Pressing "Run this test" puts the test's request in the box; the pay button then sends it as that test.
@@ -1216,7 +1216,7 @@ async function pageInbox() {
         j.note ? el('p', { class: 'note', text: j.note }) : null)));
     }
     $('#i-results').replaceChildren(...(await Promise.all(r.data.results.map(async (d) => el('div', { class: 'ord' },
-      el('div', { class: 'row', style: 'gap:10px' }, el('a', { href: '/a/' + d.agent_id }, el('b', { text: d.agent })), el('span', { class: 'note', text: clock(d.at) }), d.status === 'done' ? el('span', { class: 'note', text: 'Paid ' + usd(d.paid) }) : el('span', { class: 'chip', text: 'Did not run' }), d.run && d.status === 'done' ? el('a', { class: 'note', href: '/api/runs/' + d.run, target: '_blank', rel: 'noopener', text: 'Receipt' }) : null),
+      el('div', { class: 'row', style: 'gap:10px' }, el('a', { href: '/a/' + d.agent_id }, el('b', { text: d.agent })), el('span', { class: 'note', text: clock(d.at) }), d.status === 'done' ? el('span', { class: 'note', text: 'Paid ' + usd(d.paid) }) : el('span', { class: 'chip', text: 'Did not run' }), d.run && d.status === 'done' ? el('a', { class: 'note', href: '/r/' + d.run, target: '_blank', rel: 'noopener', text: 'Receipt' }) : null),
       d.note ? el('p', { class: 'note', text: d.note }) : null,
       d.status === 'done' ? el('div', { class: 'out' }, ...(await answer(d.output || ''))) : el('p', { class: 'note', text: d.error || 'This run did not deliver.' }),
       d.status === 'done' ? el('div', {}, ...(await rate({ run: d.run, review: d.review }))) : null)))));
@@ -1259,7 +1259,7 @@ async function pageJob() {
   const step = (s) => el('div', { class: 'jstep ' + s.status },
     el('span', { class: 'jdot', 'aria-hidden': 'true' }),
     el('div', { class: 'stack', style: 'gap:4px;min-width:0' },
-      el('div', { class: 'row', style: 'gap:6px 10px;flex-wrap:wrap' }, el('b', { text: s.title }), el('span', { class: 'note', text: s.status === 'working' ? 'Working now…' : s.status === 'failed' ? 'Did not deliver' : clock(s.at) + (s.paid != null ? ' · paid ' + usd(s.paid) : '') }), s.run && s.status === 'done' ? el('a', { class: 'note', href: '/api/runs/' + s.run, target: '_blank', rel: 'noopener', text: 'Receipt' }) : null),
+      el('div', { class: 'row', style: 'gap:6px 10px;flex-wrap:wrap' }, el('b', { text: s.title }), el('span', { class: 'note', text: s.status === 'working' ? 'Working now…' : s.status === 'failed' ? 'Did not deliver' : clock(s.at) + (s.paid != null ? ' · paid ' + usd(s.paid) : '') }), s.run && s.status === 'done' ? el('a', { class: 'note', href: '/r/' + s.run, target: '_blank', rel: 'noopener', text: 'Receipt' }) : null),
       s.notes ? el('details', {}, el('summary', { class: 'note', style: 'cursor:pointer', text: 'Its notes from this step' }), el('p', { class: 'note', style: 'white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px', text: s.notes })) : null,
       s.error ? el('p', { class: 'note', text: s.error }) : null));
   async function load() {
@@ -1325,7 +1325,7 @@ async function pageDashboard() {
       return el('tr', {}, td(el('span', {}, el('a', { href: '/a/' + a.id, text: a.name }), a.upgrade && a.status !== 'retired' ? el('a', { class: 'chip', href: '/a/' + a.id + '#upgrade', style: 'margin-left:8px', text: 'Upgrade' }) : a.harness ? el('span', { class: 'chip', style: 'margin-left:8px', text: 'New harness' }) : '')), td(el('span', { class: 'st', text: a.status === 'live' ? 'Live' : a.status === 'paused' ? 'Paused' : a.status === 'retired' ? 'Retired' : a.status })), td(usd(a.price), 'num'), td(String(a.runs), 'num'), td(usd(s.income), 'num'), td(usd(s.profit), 'num'), td(usd(String(ready)), 'num'), td(w));
     }));
     $('#d-cust').replaceChildren(...(D.customers.length ? D.customers.map((c) => el('tr', {}, td(el('span', { class: 'who' }, who(c))), td(String(c.runs), 'num'), td(usd(c.paid), 'num'), td(String(c.agents), 'num'), td(stamp(c.last)))) : [el('tr', {}, el('td', { colspan: '5', class: 'note', text: 'No paid runs yet.' }))]));
-    $('#d-recent').replaceChildren(...(D.recent.length ? D.recent.map((r) => el('tr', {}, td(stamp(r.created_at)), td(el('a', { href: '/a/' + r.agent_id, text: r.agent || '#' + r.agent_id })), td(el('span', { class: 'who' }, who(r))), td(usd(r.paid), 'num'), td((OUT[r.outcome] || r.status) + (r.stars ? ' · ' + '★'.repeat(r.stars) : '')), td(r.has_receipt ? el('a', { href: '/api/runs/' + r.run, target: '_blank', rel: 'noopener', text: 'Receipt' }) : ''))) : [el('tr', {}, el('td', { colspan: '6', class: 'note', text: 'No paid runs yet.' }))]));
+    $('#d-recent').replaceChildren(...(D.recent.length ? D.recent.map((r) => el('tr', {}, td(stamp(r.created_at)), td(el('a', { href: '/a/' + r.agent_id, text: r.agent || '#' + r.agent_id })), td(el('span', { class: 'who' }, who(r))), td(usd(r.paid), 'num'), td((OUT[r.outcome] || r.status) + (r.stars ? ' · ' + '★'.repeat(r.stars) : '')), td(r.has_receipt ? el('a', { href: '/r/' + r.run, target: '_blank', rel: 'noopener', text: 'Receipt' }) : ''))) : [el('tr', {}, el('td', { colspan: '6', class: 'note', text: 'No paid runs yet.' }))]));
   }
   async function load(owner) {
     if (!/^0x[0-9a-fA-F]{40}$/.test(owner)) { say('That is not a wallet address.', 'err'); return; }
@@ -1377,7 +1377,7 @@ if ($('#shelf-page')) {
         const x = r.data;
         out.replaceChildren(
           el('p', { class: 'note', text: x.calls ? `Paid ${usd(x.earned)} over ${x.delivered} ${x.delivered === 1 ? 'call' : 'calls'}, by ${x.agents} ${x.agents === 1 ? 'agent' : 'agents'}.` + (x.calls > x.delivered ? ` ${x.calls - x.delivered} more were paid for and not answered.` : '') : 'No agent has called it yet.' }),
-          ...(x.payments || []).map((p) => el('p', { class: 'note' }, new Date(p.at).toLocaleString() + ' · ' + usd(p.amount) + ' · ' + p.status + ' · ', el('a', { href: '/api/runs/' + p.run, text: 'receipt' }))));
+          ...(x.payments || []).map((p) => el('p', { class: 'note' }, new Date(p.at).toLocaleString() + ' · ' + usd(p.amount) + ' · ' + p.status + ' · ', el('a', { href: '/r/' + p.run, text: 'receipt' }))));
       } }, el('summary', { class: 'note', text: 'What it has earned' }), el('div', { class: 'stack' })))));
   };
   load();

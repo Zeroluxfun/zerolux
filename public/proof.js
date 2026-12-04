@@ -32,7 +32,7 @@ async function proofPage() {
   else rows.push(check('wait', 'Kept by Zero Lux, not written on chain', 'This agent is on an older wallet that does not publish receipts on chain. The fingerprint above is the one Zero Lux has shown publicly since the run finished.'));
   $('#pf-checks').replaceChildren(...rows); $('#pf-note').textContent = d.note;
   const fact = (k, v) => [el('dt', { text: k }), el('dd', {}, v)];
-  $('#pf-facts').replaceChildren(...fact('Agent', el('a', { class: 'u', href: '/a/' + d.agent.id, text: d.agent.name })), ...(d.agent.revision ? fact('Its version', 'Version ' + d.agent.revision) : []), ...fact('Run', el('a', { class: 'u', href: '/api/runs/' + d.run, target: '_blank', rel: 'noopener', text: short(d.run) })), ...fact('Finished', when(d.receipt.finished_at)), ...fact('Published', when(d.published_at)), ...fact('Fingerprint', el('code', { class: 'pfp', text: d.output_hash.replace('sha256:', '') })));
+  $('#pf-facts').replaceChildren(...fact('Agent', el('a', { class: 'u', href: '/a/' + d.agent.id, text: d.agent.name })), ...(d.agent.revision ? fact('Its version', 'Version ' + d.agent.revision) : []), ...fact('Run', el('a', { class: 'u', href: '/r/' + d.run, target: '_blank', rel: 'noopener', text: short(d.run) })), ...fact('Finished', when(d.receipt.finished_at)), ...fact('Published', when(d.published_at)), ...fact('Fingerprint', el('code', { class: 'pfp', text: d.output_hash.replace('sha256:', '') })));
   if (d.steps.length) { $('#pf-stepbox').hidden = false; $('#pf-steps').replaceChildren(...d.steps.map((s) => el('li', { text: s.replace(/_/g, ' ') }))); }
   $('#pf-verify').href = '/verify?run=' + d.run;
   $('#pf-body').hidden = false;

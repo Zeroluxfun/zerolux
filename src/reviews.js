@@ -48,6 +48,7 @@ export async function withReview(env, res) {
     // How the answer was made, in plain words (src/trail.js).
     const work = trailOf(await env.DB.prepare('SELECT steps, thought, created_at, finished_at FROM runs WHERE id = ?').bind(d.run).first().catch(() => null));
     if (work) { d.work = work; changed = true; }
+    d.page = '/r/' + d.run; changed = true; // this run's own page: its trail and receipt, and its answer if it is published
     if (!changed) return res;
     return new Response(JSON.stringify(d), { status: 200, headers: res.headers });
   } catch { return res; }
