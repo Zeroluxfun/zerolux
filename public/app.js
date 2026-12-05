@@ -767,6 +767,27 @@ async function pageAgent() {
       go.disabled = A.status !== 'live' || hold;
       $('#card-code').hidden = !code(); if (code()) $('#card-key').value = code();
     };
+    // Credit bought from a wallet with USDG (src/topup.js): one signed transfer, sent to the chain by Zero Lux.
+    $('#wc-go')?.addEventListener('click', async () => {
+      const b = $('#wc-go'), note = (t, cls = 'note') => { $('#wc-note').className = cls; $('#wc-note').textContent = t; };
+      b.disabled = true; note('');
+      try {
+        if (!code() && !setCode(rnd(32))) throw new Error('This browser will not keep the credit code, so credit bought here would be lost. Turn off private browsing and try again.');
+        const from = await connect(), usdAmount = Number($('#wc-usd').value), acct = await account(code());
+        const first = await api('/api/credits/usdg', { account: acct, usd: usdAmount });
+        if (!first.ok) throw new Error(first.data.error || 'That did not go through. Try again.');
+        const sign = first.data.sign, nonce = '0x' + rnd(32);
+        const message = { from, ...sign.message, validBefore: String(Math.floor(Date.now() / 1000) + 600), nonce };
+        note('Confirm ' + usd(first.data.value) + ' of USDG in your wallet…');
+        const signature = await eth().request({ method: 'eth_signTypedData_v4', params: [from, JSON.stringify({ domain: sign.domain, primaryType: sign.primaryType, message, types: { EIP712Domain: [{ name: 'name', type: 'string' }, { name: 'version', type: 'string' }, { name: 'chainId', type: 'uint256' }, { name: 'verifyingContract', type: 'address' }], ...sign.types } })] });
+        note('Sending it to the chain…');
+        let r;
+        for (let i = 0; i < 6; i++) { r = await api('/api/credits/usdg', { account: acct, usd: usdAmount, authorization: message, signature }); if (r.ok || !r.data.again) break; await new Promise((s) => setTimeout(s, 5000)); }
+        if (!r.ok) throw new Error(r.data.error || 'That did not go through. Try again.');
+        note('Added ' + usd(r.data.credit) + ' of credit. Your credit code is below: keep it, it is what spends the credit.', 'ok'); await refresh();
+      } catch (x) { note(explain(x), 'err'); }
+      b.disabled = false;
+    });
     const refresh = async () => { const c = code(); if (c) { const r = await api('/api/credits', null, { 'x-credits': c }); if (r.ok) { bal = Number(r.data.balance); hold = !!r.data.on_hold; } } draw(); };
     $('#cardbox').hidden = false;
     $('#card-list').replaceChildren(...cfg.card.packs.map((p) => el('button', { class: 'pill quiet sm', type: 'button', 'data-pack': p.id, text: `${usd(p.credit, 2)} of credit for $${(p.charge_cents / 100).toFixed(2)}` })));

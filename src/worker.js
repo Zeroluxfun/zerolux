@@ -20,6 +20,7 @@ import { getDeliver, setDeliver, telegramHook, telegramReady } from './deliver.j
 import { listShops, getShop, nameShop, removeShop } from './shops.js';
 import { listTemplates, makeDraft, setCopying } from './templates-api.js';
 import { reviseAgent, revisions } from './revise.js';
+import { usdgTopup } from './topup.js';
 import { readBase, baseRun, baseReceipt, baseTick } from './base.js';
 import { guardTick, guardsView, guardView, findNow, ownerOf } from './guardwatch.js';
 import { setVerifiedOnly, tapTick } from './tap-api.js';
@@ -135,6 +136,7 @@ async function routeProduct(request, env, ctx, url) {
     if (p === '/api/credits/status') return (await hasBuildKey(request, env)) ? cardStatus(env) : json({ error: 'not found' }, 404);
     if (p === '/api/credits') return request.method === 'GET' ? balance(request, env) : new Response(null, { status: 405, headers: { allow: 'GET' } });
     // Credit bought with OUSD or USDC on Tempo (src/tempo.js), the way a Visa CLI agent's wallet pays.
+    if (p === '/api/credits/usdg') return request.method === 'POST' ? open(await usdgTopup(request, env)) : new Response(null, { status: 405, headers: { allow: 'POST' } });
     if (p === '/api/credits/tempo') return request.method === 'POST' ? open(await tempoTopup(request, env)) : new Response(null, { status: 405, headers: { allow: 'POST' } });
     if (p === '/api/credits/checkout' || p === '/api/credits/confirm' || p === '/api/stripe/webhook') {
       if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });

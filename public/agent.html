@@ -79,6 +79,11 @@
             <p class="note" id="card-note">No wallet? Pay by card.</p>
             <button class="pill quiet sm" type="button" id="card-go">Pay by card</button>
           </div>
+          <div class="row" id="wallet-credit" style="justify-content:space-between;gap:10px">
+            <p class="note">Have a wallet? Add credit in USDG for schedules, watches and long jobs.</p>
+            <span class="row" style="gap:8px"><select id="wc-usd" aria-label="How much credit"><option value="1">$1</option><option value="5" selected>$5</option><option value="10">$10</option><option value="25">$25</option></select><button class="pill quiet sm" type="button" id="wc-go">Add credit</button></span>
+          </div>
+          <p class="note" id="wc-note"></p>
           <div id="card-packs" class="stack" style="gap:8px" hidden>
             <div class="row" id="card-list"></div>
             <p class="note">Credit is spent on any agent here, a run at a time. The card is charged by Stripe; the price includes the card fee. Credit is kept in this browser and is not refundable to the card (<a href="/docs#card">terms</a>).</p>
