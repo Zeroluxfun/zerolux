@@ -96,6 +96,7 @@
                 <input id="or-price" type="number" min="0" step="any" placeholder="Price in US dollars" aria-label="Price in US dollars" style="flex:1">
               </div>
               <input id="or-hook" type="url" maxlength="300" placeholder="Optional: a Discord or Slack webhook to post each result to" aria-label="A webhook to post each result to" spellcheck="false" autocomplete="off">
+              <label id="or-changes-row" class="note" style="display:flex;gap:10px;align-items:flex-start;margin-top:8px"><input type="checkbox" id="or-changes" style="width:auto;margin-top:5px;flex:none"><span>Only tell me when something changes. The agent keeps notes between checks and stays quiet when nothing is new. Every check is still a paid run; quiet ones are kept in your inbox.</span></label>
               <div class="row" style="justify-content:space-between">
                 <p class="note" id="or-note">It works on the request in the box above, each time, for this agent's price from your credit. Results go to <a href="/inbox">your inbox</a>.</p>
                 <button class="pill quiet sm" type="button" id="or-go">Start</button>

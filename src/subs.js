@@ -22,6 +22,7 @@ import { withReview } from './reviews.js';
 import { coinPrices, WATCH_COINS } from './tools.js';
 import { keepFiles } from './files.js';
 import { deliver } from './deliver.js';
+import { watchInput, readWatch } from './watch.js';
 
 const MAX_ORDERS = 10; // standing orders one credit account may have switched on
 const PER_TICK = 4; // runs started by one tick of the timer
@@ -53,6 +54,8 @@ const cleanWatch = (w) => {
 };
 const view = (s) => ({
   id: s.id, agent_id: s.agent_id, agent: s.agent_name ?? null, input: s.input, every: s.every, hour: s.hour, dow: s.dow, watch: s.watch ? JSON.parse(s.watch) : null,
+  // A watch for changes (src/watch.js): it keeps notes between checks and reports only what is new. `seen` is its notes from the last check.
+  changes: !!s.only_changes, ...(s.only_changes ? { seen: s.notebook || null, seen_at: s.noted_at || null } : {}),
   status: s.status, note: s.reason ? WHY[s.reason] || null : null, price: String(s.max_price), webhook: !!s.webhook, runs: s.runs, next_at: s.status === 'on' && s.every !== 'watch' ? s.next_at : null, last_at: s.last_at, created_at: s.created_at,
 });
 async function who(request) { const secret = request.headers.get('x-credits') || ''; return isAccount(secret) ? sha(secret) : null; }
@@ -68,6 +71,7 @@ export async function createSub(request, env) {
   const hour = Number(body.hour ?? 0), dow = Number(body.dow ?? 0), watch = every === 'watch' ? cleanWatch(body.watch) : null;
   if (!Number.isInteger(hour) || hour < 0 || hour > 23 || !Number.isInteger(dow) || dow < 0 || dow > 6) return json({ error: 'That time is not valid.' }, 400);
   if (every === 'watch' && !watch) return json({ error: 'A price watch needs a coin from the list, "above" or "below", and a price.' }, 400);
+  const changes = body.changes === true && every !== 'watch'; // a price watch already fires only on its line
   let webhook = null;
   if (body.webhook) { const u = safeUrl(String(body.webhook).trim().slice(0, 300)); if (!u) return json({ error: 'The webhook has to be a public https address.' }, 400); webhook = u.href; }
   const a = await findAgent(env, String(body.agent));
@@ -77,9 +81,9 @@ export async function createSub(request, env) {
   const id = hexOf(crypto.getRandomValues(new Uint8Array(16))), t = now();
   // A schedule runs once straight away, so its first result is there to read; a watch waits for its price.
   const made = await env.DB.prepare(
-    `INSERT INTO subs (id, account, agent_id, input, every, hour, dow, watch, armed, max_price, webhook, status, fails, runs, next_at, created_at)
-     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10, 'on', 0, 0, ?11, ?11 WHERE (SELECT COUNT(*) FROM subs WHERE account = ?2 AND status = 'on') < ?12`,
-  ).bind(id, account, a.id, input, every, hour, dow, watch ? JSON.stringify(watch) : null, Number(a.price), webhook, t, MAX_ORDERS).run();
+    `INSERT INTO subs (id, account, agent_id, input, every, hour, dow, watch, armed, max_price, webhook, status, fails, runs, next_at, created_at, only_changes)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10, 'on', 0, 0, ?11, ?11, ?13 WHERE (SELECT COUNT(*) FROM subs WHERE account = ?2 AND status = 'on') < ?12`,
+  ).bind(id, account, a.id, input, every, hour, dow, watch ? JSON.stringify(watch) : null, Number(a.price), webhook, t, MAX_ORDERS, changes ? 1 : 0).run();
   if (!made.meta.changes) return json({ error: `An account can have ${MAX_ORDERS} standing orders switched on. Cancel one first.` }, 400);
   await keepFiles(env, input, 366); // files the request names stay for a year of runs
   return json({ ok: true, sub: view({ ...(await env.DB.prepare('SELECT * FROM subs WHERE id = ?').bind(id).first()), agent_name: a.name }) });
@@ -89,10 +93,10 @@ export async function listSubs(request, env) {
   const account = await who(request); if (!account) return json({ error: 'Send your credit code in x-credits.' }, 400);
   if (!(await allow(env, 'sublist:' + clientKey(request), 3000))) return json({ error: 'Too many requests.' }, 429);
   const subs = (await env.DB.prepare("SELECT s.*, a.name AS agent_name FROM subs s JOIN agents a ON a.id = s.agent_id WHERE s.account = ? AND s.status != 'ended' ORDER BY s.created_at DESC LIMIT 40").bind(account).all()).results;
-  const got = (await env.DB.prepare("SELECT d.id, d.sub_id, d.agent_id, a.name AS agent, d.run_id, d.status, d.output, d.paid, d.error, d.note, d.review, d.created_at, d.finished_at, (SELECT 1 FROM reviews v WHERE v.run_id = d.run_id) AS reviewed FROM deliveries d JOIN agents a ON a.id = d.agent_id WHERE d.account = ? AND d.status != 'pending' ORDER BY d.created_at DESC LIMIT 30").bind(account).all()).results;
+  const got = (await env.DB.prepare("SELECT d.id, d.sub_id, d.agent_id, a.name AS agent, d.run_id, d.status, d.output, d.paid, d.error, d.note, d.review, d.quiet, d.created_at, d.finished_at, (SELECT 1 FROM reviews v WHERE v.run_id = d.run_id) AS reviewed FROM deliveries d JOIN agents a ON a.id = d.agent_id WHERE d.account = ? AND d.status != 'pending' ORDER BY d.created_at DESC LIMIT 30").bind(account).all()).results;
   return json({
     subs: subs.map(view), watch_coins: WATCH_COINS, keep_days: KEEP_DAYS,
-    results: got.map((d) => ({ id: d.id, sub: d.sub_id, agent_id: d.agent_id, agent: d.agent, run: d.run_id, status: d.status, output: d.output, paid: d.paid == null ? null : String(d.paid), error: d.error, note: d.note, review: d.review && !d.reviewed ? { token: d.review } : null, at: d.finished_at || d.created_at })),
+    results: got.map((d) => ({ id: d.id, sub: d.sub_id, agent_id: d.agent_id, agent: d.agent, run: d.run_id, status: d.status, quiet: !!d.quiet, output: d.output, paid: d.paid == null ? null : String(d.paid), error: d.error, note: d.note, review: d.review && !d.reviewed ? { token: d.review } : null, at: d.finished_at || d.created_at })),
   });
 }
 
@@ -128,7 +132,7 @@ async function open(env, s, slot, note) {
 }
 
 async function attempt(env, ctx, id) {
-  const d = await env.DB.prepare("SELECT d.*, s.max_price, s.webhook, s.status AS sub_status FROM deliveries d JOIN subs s ON s.id = d.sub_id WHERE d.id = ? AND d.status = 'pending'").bind(id).first();
+  const d = await env.DB.prepare("SELECT d.*, s.max_price, s.webhook, s.status AS sub_status, s.only_changes, s.notebook, s.noted_at FROM deliveries d JOIN subs s ON s.id = d.sub_id WHERE d.id = ? AND d.status = 'pending'").bind(id).first();
   if (!d) return;
   // `reason` stops the order and says why; `quiet` is a slot dropped without counting against the order.
   const fail = async (error, reason, quiet = false) => {
@@ -149,7 +153,7 @@ async function attempt(env, ctx, id) {
   }
   if (!agent) return fail(WHY.agent, 'agent');
   // The request the run path reads, made here rather than sent over the network. Its limits are counted per credit account.
-  const request = new Request(`https://zerolux.fun/a/${agent.id}/run`, { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': 'order-' + d.account.slice(0, 20) }, body: JSON.stringify({ input: d.input }) });
+  const request = new Request(`https://zerolux.fun/a/${agent.id}/run`, { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': 'order-' + d.account.slice(0, 20) }, body: JSON.stringify({ input: d.only_changes ? watchInput(d.input, d.notebook, d.noted_at) : d.input }) });
   let res;
   try {
     const paid = await spendRun(request, env, agent, d.input, {
@@ -165,8 +169,14 @@ async function attempt(env, ctx, id) {
   } catch { return later(); }
   const out = await res.json().catch(() => ({}));
   if (res.ok && typeof out.output === 'string') {
-    await env.DB.prepare("UPDATE deliveries SET status = 'done', output = ?, paid = ?, run_id = ?, review = ?, finished_at = ? WHERE id = ? AND status = 'pending'").bind(out.output, Number(out.paid) || 0, out.run || null, out.review?.token || null, now(), id).run();
+    // A watch for changes: the reply's two closing blocks are taken off, its notes are kept for the next check, and a
+    // check that found nothing new is kept in the inbox without disturbing anyone.
+    const w = d.only_changes ? readWatch(out.output, !d.notebook) : null, quiet = !!w && !w.changed;
+    if (w) out.output = w.text;
+    await env.DB.prepare("UPDATE deliveries SET status = 'done', output = ?, paid = ?, run_id = ?, review = ?, finished_at = ?, quiet = ? WHERE id = ? AND status = 'pending'").bind(out.output, Number(out.paid) || 0, out.run || null, out.review?.token || null, now(), quiet ? 1 : 0, id).run();
     await env.DB.prepare('UPDATE subs SET runs = runs + 1, fails = 0, last_at = ? WHERE id = ?').bind(now(), d.sub_id).run();
+    if (w) await env.DB.prepare('UPDATE subs SET notebook = ?, noted_at = ? WHERE id = ?').bind(w.notes || null, now(), d.sub_id).run();
+    if (quiet) return;
     const sent = await deliver(env, d.account, { title: agent.name + (d.note ? ' · ' + d.note : ''), body: out.output, link: 'https://zerolux.fun/inbox' }, d.webhook);
     if (sent.webhook || sent.telegram) await env.DB.prepare('UPDATE deliveries SET sent = 1 WHERE id = ?').bind(id).run();
     return;

@@ -819,7 +819,7 @@ async function pageAgent() {
       $('#orderbox').hidden = false;
       $('#or-hour').replaceChildren(...Array.from({ length: 24 }, (_, h) => el('option', { value: String(h), text: 'at ' + new Date(2020, 0, 1, h).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), ...(h === 9 ? { selected: '' } : {}) })));
       $('#or-coin').replaceChildren(...cfg.orders.coins.map((c) => el('option', { value: c, text: c.toUpperCase() })));
-      const shape = () => { const v = $('#or-every').value; $('#or-dow').hidden = v !== 'week'; $('#or-hour').hidden = v === 'hour' || v === 'watch'; $('#or-watch').hidden = v !== 'watch'; $('#or-go').textContent = v === 'watch' ? 'Start watching' : 'Start'; };
+      const shape = () => { const v = $('#or-every').value; $('#or-dow').hidden = v !== 'week'; $('#or-hour').hidden = v === 'hour' || v === 'watch'; $('#or-watch').hidden = v !== 'watch'; if ($('#or-changes-row')) $('#or-changes-row').style.display = v === 'watch' ? 'none' : 'flex'; $('#or-go').textContent = v === 'watch' ? 'Start watching' : 'Start'; };
       $('#or-every').addEventListener('change', shape); shape();
       $('#or-go').addEventListener('click', async () => {
         const input = withFiles($('#input').value.trim()), every = $('#or-every').value, b = $('#or-go');
@@ -828,7 +828,7 @@ async function pageAgent() {
         // The time is chosen in the visitor's own clock and sent as the matching hour (and weekday) in UTC.
         const t = new Date(); t.setHours(Number($('#or-hour').value), 0, 0, 0);
         if (every === 'week') { const want = Number($('#or-dow').value); for (let i = 0; i < 7 && t.getDay() !== want; i++) t.setDate(t.getDate() + 1); }
-        const want = { agent: A.id, input, every, hour: t.getUTCHours(), dow: t.getUTCDay(), ...(every === 'watch' ? { watch: { coin: $('#or-coin').value, when: $('#or-when').value, price: Number($('#or-price').value) } } : {}), ...($('#or-hook').value.trim() ? { webhook: $('#or-hook').value.trim() } : {}) };
+        const want = { agent: A.id, input, every, hour: t.getUTCHours(), dow: t.getUTCDay(), ...(every === 'watch' ? { watch: { coin: $('#or-coin').value, when: $('#or-when').value, price: Number($('#or-price').value) } } : {}), ...($('#or-hook').value.trim() ? { webhook: $('#or-hook').value.trim() } : {}), ...($('#or-changes')?.checked && every !== 'watch' ? { changes: true } : {}) };
         b.disabled = true; say('');
         const r = await api('/api/subs', want, { 'x-credits': code() });
         b.disabled = false;
@@ -1216,6 +1216,7 @@ async function pageInbox() {
         el('div', { class: 'row', style: 'gap:10px' }, el('a', { href: '/a/' + s.agent_id }, el('b', { text: s.agent || 'Unit ' + s.agent_id })), el('span', { class: 'chip' + (s.status === 'on' ? ' hot' : ''), text: s.status === 'on' ? 'On' : 'Stopped' }), el('span', { class: 'note', text: when(s) + ' · ' + usd(s.price) + ' a run' })),
         el('div', { class: 'row', style: 'gap:8px' }, el('button', { class: 'pill quiet sm', type: 'button', text: s.status === 'on' ? 'Pause' : 'Switch on', onclick: () => act(s.id, s.status === 'on' ? 'pause' : 'resume') }), el('button', { class: 'pill quiet sm', type: 'button', text: 'Cancel', onclick: () => act(s.id, 'cancel') }))),
       el('p', { class: 'note', text: shownAsk(s.input).length > 220 ? shownAsk(s.input).slice(0, 220) + '…' : shownAsk(s.input) }),
+      s.changes ? el('p', { class: 'note', text: 'Watching for changes: it reports only what is new.' + (s.seen_at ? ' Last checked ' + clock(s.seen_at) + '.' : '') }) : null,
       el('p', { class: 'note', text: s.note || (s.status !== 'on' ? 'Paused.' : s.next_at ? 'Next run ' + clock(s.next_at) + '. ' + s.runs + (s.runs === 1 ? ' run so far.' : ' runs so far.') : s.runs + (s.runs === 1 ? ' run so far.' : ' runs so far.')) }))));
     const jb = await api('/api/jobs', null, head);
     if ($('#i-jobs-box') && jb.ok) {
@@ -1228,7 +1229,7 @@ async function pageInbox() {
         j.note ? el('p', { class: 'note', text: j.note }) : null)));
     }
     $('#i-results').replaceChildren(...(await Promise.all(r.data.results.map(async (d) => el('div', { class: 'ord' },
-      el('div', { class: 'row', style: 'gap:10px' }, el('a', { href: '/a/' + d.agent_id }, el('b', { text: d.agent })), el('span', { class: 'note', text: clock(d.at) }), d.status === 'done' ? el('span', { class: 'note', text: 'Paid ' + usd(d.paid) }) : el('span', { class: 'chip', text: 'Did not run' }), d.run && d.status === 'done' ? el('a', { class: 'note', href: '/r/' + d.run, target: '_blank', rel: 'noopener', text: 'Receipt' }) : null),
+      el('div', { class: 'row', style: 'gap:10px' }, el('a', { href: '/a/' + d.agent_id }, el('b', { text: d.agent })), el('span', { class: 'note', text: clock(d.at) }), d.quiet ? el('span', { class: 'tv old', text: 'No change' }) : null, d.status === 'done' ? el('span', { class: 'note', text: 'Paid ' + usd(d.paid) }) : el('span', { class: 'chip', text: 'Did not run' }), d.run && d.status === 'done' ? el('a', { class: 'note', href: '/r/' + d.run, target: '_blank', rel: 'noopener', text: 'Receipt' }) : null),
       d.note ? el('p', { class: 'note', text: d.note }) : null,
       d.status === 'done' ? el('div', { class: 'out' }, ...(await answer(d.output || ''))) : el('p', { class: 'note', text: d.error || 'This run did not deliver.' }),
       d.status === 'done' ? el('div', {}, ...(await rate({ run: d.run, review: d.review }))) : null)))));
