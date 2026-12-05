@@ -1,7 +1,7 @@
 // Zero Lux Worker: the site, the line (job to agent), paid runs, the floor, MCP.
 import { line, createAgent, json, allow, clientKey, hasBuildKey } from './line.js';
 import { hire, sweep } from './run.js';
-import { listAgents, findAgent, getAgent, getRun, card, config, ownerBoard } from './api.js';
+import { listAgents, findAgent, getAgent, getRun, card, config, ownerBoard , progressOf } from './api.js';
 import { mcp } from './mcp.js';
 import { feature } from './feature.js';
 import { getImage } from './tools.js';
@@ -171,6 +171,12 @@ async function routeProduct(request, env, ctx, url) {
     const prf = p.match(/^\/api\/proofs\/(0x[0-9a-fA-F]{64})$/);
     if (prf) { const d = await proofOf(env, prf[1]); return d ? open(json(d, 200, { 'cache-control': 'public, max-age=30' })) : json({ error: 'No published answer with that id.' }, 404); }
     if (p === '/api/verify') return open(await verifyCanon(env, url.searchParams.get('canon')));
+    if (p === '/api/runs/progress') {
+      if (request.method !== 'GET') return new Response(null, { status: 405, headers: { allow: 'GET' } });
+      if (!(await allow(env, 'progress:' + clientKey(request), 20_000))) return json({ error: 'That is enough for today.' }, 429);
+      const got = await progressOf(env, url.searchParams.get('from'), url.searchParams.get('nonce'));
+      return got ? open(json(got, 200, { 'cache-control': 'no-store' })) : json({ error: 'Give from (the paying address) and nonce (from the signed payment).' }, 400);
+    }
     if (p.startsWith('/api/runs/')) { const r = await getRun(env, p.slice(10)); return r ? open(json(r, 200, { 'cache-control': 'public, max-age=30' })) : json({ error: 'No paid run with that id.' }, 404); }
     if (p.startsWith('/api/owners/')) return request.method === 'GET' ? open(await ownerBoard(env, p.slice(12))) : new Response(null, { status: 405, headers: { allow: 'GET' } });
     if (p === '/api/line') return request.method === 'POST' ? line(request, env) : new Response(null, { status: 405 });

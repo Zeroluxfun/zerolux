@@ -104,6 +104,14 @@ export async function pay(id, input, { signer, origin = ORIGIN, limits, after, t
   return { ticket, terms, from };
 }
 
+// What a run in flight has done so far, for whoever holds its ticket (what pay() returned): { state: 'waiting' |
+// 'working' | 'done' | 'stopped', steps: [plain words], now: what it is doing, seconds }. Ask every second or two.
+export async function progress(ticket, { origin = ORIGIN } = {}) {
+  let a; try { a = JSON.parse(atob(ticket)).payload.authorization; } catch { throw new ZeroLuxError('That is not a payment ticket.', { code: 'bad_ticket' }); }
+  const res = await fetch(`${origin}/api/runs/progress?from=${a.from}&nonce=${a.nonce}`);
+  return res.json();
+}
+
 // Present a ticket and wait for the run. Send the same input the ticket was made for (and the same `after`, for a follow-up). One payment is never charged
 // twice: while the reply says "again" the same ticket is sent again. Returns { output, run, paid, tx, agent }.
 // On failure the error says whether the payment is finished (`final`) or the ticket can still be presented (`ticket`).

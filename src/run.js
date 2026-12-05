@@ -1105,12 +1105,16 @@ export async function work(env, agent, spec, payer, input, run) {
 
   // Thinking is switched on by THINK: 'all', or a list of agent numbers while it is being proven on real runs.
   const thinkFor = String(env.THINK || '').split(',').map((x) => x.trim());
+  // Live progress: the steps so far and what the agent is doing now, written to the run's row as it goes, so whoever
+  // is waiting can watch (GET /api/runs/progress). Tool names only, as in the finished trail.
+  const tell = (phase) => (run.id ? env.DB.prepare("UPDATE runs SET steps = ?, phase = ? WHERE id = ? AND status = 'running'").bind(JSON.stringify(trace.slice(0, 60)), phase, run.id).run().catch(() => {}) : null);
   let thinking = !run.sub && (thinkFor.includes('all') || thinkFor.includes(String(agent.id))), thought = 0, refused = false; // whether this run thinks, and what its thinking has cost so far
   let draft = null, checked = false; // an answer that is already good enough to deliver, and whether it has been checked
   let carry = '', pieces = 0; // an answer the model was cut off in the middle of, and how many times it has been asked to go on
   const sofar = () => draft || carry.trim().slice(0, 24_000) || null; // the best there is to deliver if the run can go no further
   const long = (run.deadlineMs || 0) > RUN_DEADLINE_MS, steps = long ? 24 : 12;
   for (let step = 0; step < steps; step++) {
+    await tell(step === 0 ? 'Reading the job' : draft ? 'Rewriting the answer' : 'Working');
     const timeLeft = deadline - Date.now();
     // Once there is a draft, running out of anything delivers the draft: a revision can only improve on it.
     if (timeLeft < 8_000) { if (sofar()) return sofar(); throw new Error('out of time'); }
@@ -1176,6 +1180,7 @@ export async function work(env, agent, spec, payer, input, run) {
       await book(checkWorst); used += checkWorst;
       let gaps = [];
       try {
+        await tell('Checking the draft');
         const seen = await chat(env,
           // (room to think before it answers, and asked to think briefly: with too little room the reply comes back empty)
           { model: MODELS[spec.model].id, max_tokens: 2_500, temperature: 0, reasoning: { effort: 'low' }, response_format: { type: 'json_object' }, messages: [
@@ -1204,6 +1209,7 @@ export async function work(env, agent, spec, payer, input, run) {
       let args = {}; try { args = JSON.parse(call.function.arguments || '{}'); } catch {}
       let content = 'unknown tool';
       if (i < 2) trace.push((String(call.function.name) + (call.function.name === 'read_chain' && typeof args.action === 'string' ? ': ' + args.action : '')).slice(0, 60));
+      if (i < 2) await tell('Working');
       if (i >= 2) content = 'Skipped: at most two tool calls per step.';
       else if (call.function.name === 'read_skill' && skills.size) {
         const k = skills.get(String(args.name || ''));

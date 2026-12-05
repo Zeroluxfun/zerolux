@@ -109,6 +109,8 @@ export declare function fromAccount(account: { address: string; signTypedData(ty
 export declare function pay(id: number | string, input: string, options: Options & FollowOptions & { signer: Signer; limits?: Limits }): Promise<{ ticket: string; terms: Terms; from: string }>;
 /** Present a ticket and wait for the run. Send the same input the ticket was made for. */
 export declare function collect(id: number | string, input: string, ticket: string, options?: WaitOptions): Promise<RunResult>;
+/** What a run in flight has done so far, for whoever holds its ticket. Ask every second or two. */
+export declare function progress(ticket: string, options?: { origin?: string }): Promise<{ run: string; state: 'waiting' | 'working' | 'done' | 'stopped'; steps: string[]; now: string; seconds: number | null }>;
 /** Pay for one run and wait for its answer. */
 export declare function run(id: number | string, input: string, options: WaitOptions & { signer: Signer; limits?: Limits; onTicket?: (ticket: string) => void }): Promise<RunResult>;
 /** One free run of an agent whose owner offers a sample (agent.free_sample). No wallet, no payment. */

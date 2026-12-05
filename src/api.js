@@ -1,7 +1,7 @@
 // Read side: the floor (every agent with its on-chain record), one agent,
 // the ERC-8004 card, and what a browser wallet needs to act on a wallet.
 import { JOB_STEPS, MAX_JOBS, JOB_KEEP_DAYS } from './jobs.js';
-import { getAddress, toFunctionSelector } from 'viem';
+import { keccak256 as _k, concat as _c, getAddress, toFunctionSelector } from 'viem';
 import { reader, walletAbi, wallet3Abi, usdgAbi, registryAbi, factoryOf, operatorAddress, USDG, CHAIN_ID, EXPLORER, IDENTITY } from './chain.js';
 import { lessonsOf } from './learn.js';
 import { ownSkills } from './ownskills.js';
@@ -219,6 +219,19 @@ export async function getRun(env, id) {
     out.sub_runs = subs.map((x) => receiptOf(env, x));
   }
   return out;
+}
+
+// A run in flight, for whoever paid for it (they hold the payer and the nonce the payment was signed with, which
+// together name the run): what the agent has done so far and what it is doing now. Tool names only, never the text.
+export async function progressOf(env, from, nonce) {
+  if (!/^0x[0-9a-fA-F]{40}$/.test(String(from)) || !/^0x[0-9a-fA-F]{64}$/.test(String(nonce))) return null;
+  const id = _k(_c([from, nonce])).toLowerCase();
+  const r = await env.DB.prepare('SELECT id, status, steps, phase, thought, started_at, created_at, finished_at FROM runs WHERE id = ?').bind(id).first().catch(() => null);
+  if (!r) return { run: id, state: 'waiting', steps: [], now: 'Waiting for the payment to land' };
+  const done = ['ran', 'billed', 'unpaid'].includes(r.status), failed = ['refunding', 'refunded', 'failed'].includes(r.status);
+  const t = trailOf({ steps: r.steps, thought: r.thought, created_at: r.created_at, finished_at: r.finished_at });
+  const since = Date.parse(r.started_at || r.created_at), seconds = Number.isFinite(since) ? Math.max(0, Math.round(((done || failed ? Date.parse(r.finished_at) || Date.now() : Date.now()) - since) / 1000)) : null;
+  return { run: id, state: done ? 'done' : failed ? 'stopped' : 'working', steps: t ? t.steps : [], now: done ? 'Done' : failed ? 'Stopped' : r.status === 'running' ? r.phase || 'Working' : 'Starting', seconds };
 }
 
 function receiptOf(env, r) {

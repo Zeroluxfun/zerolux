@@ -153,3 +153,8 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .worked{margin-top:14px;padding:16px 18px;border:1px solid var(--line);border-radius:3px}
 .worked ol{margin:10px 0 10px 20px;display:grid;gap:6px;color:var(--ink);font-size:15px}
 .worked ol li::marker{color:var(--dim);font:500 12px/1 "JetBrains Mono",ui-monospace,monospace}
+.worked.live{border-color:#3a3b37}
+.worked ol li.now{color:var(--dim);list-style:none;margin-left:-20px;padding-left:20px;position:relative}
+.worked ol li.now::before{content:'';position:absolute;left:2px;top:.55em;width:7px;height:7px;border-radius:50%;background:#FF4B1F;animation:zlpulse 1.1s ease-in-out infinite}
+@keyframes zlpulse{0%,100%{opacity:.25}50%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.worked ol li.now::before{animation:none}}

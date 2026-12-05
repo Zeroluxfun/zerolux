@@ -535,13 +535,25 @@ async function pageAgent() {
     if (r.ok) { const a = $('#publish-link'); a.href = r.data.url; a.textContent = 'Open the public page'; a.target = '_blank'; a.hidden = false; b.textContent = 'Published'; }
     else { err.textContent = r.data.error || 'That did not go through. Try again.'; b.disabled = false; }
   });
+  // While a run is in flight, its steps are shown as they happen (GET /api/runs/progress), in the box the finished trail takes over.
+  const watch = (ticket) => {
+    let a; try { a = JSON.parse(atob(ticket)).payload.authorization; } catch { return () => {}; }
+    const box = $('#worked'); if (!box) return () => {};
+    let on = true;
+    const draw = (p) => { if (!on) return; box.hidden = false; box.classList.add('live'); box.replaceChildren(el('p', { class: 'lbl', text: 'Working' + (p.seconds ? ' · ' + p.seconds + ' seconds' : '') }), el('ol', {}, ...p.steps.map((t) => el('li', { text: t })), el('li', { class: 'now', text: p.now + '…' }))); };
+    draw({ steps: [], now: 'Sending your request', seconds: 0 });
+    (async () => { while (on) { await new Promise((s) => setTimeout(s, 1500)); if (!on) break; try { const r = await fetch('/api/runs/progress?from=' + a.from + '&nonce=' + a.nonce); if (r.ok) { const p = await r.json(); if (p.state === 'working' || p.state === 'waiting') draw(p); } } catch {} } })();
+    return () => { on = false; box.classList.remove('live'); };
+  };
   async function collect(ticket, input, f = {}) {
-    let r;
+    let r; const stop = watch(ticket);
+    try {
     for (let tries = 0; tries < 60; tries++) { // up to five minutes
       r = await api(`/a/${id}/run`, { input, ...f }, { 'x-payment': ticket });
       if (r.ok || !r.data.again) break;
       await new Promise((s) => setTimeout(s, 5000));
     }
+    } finally { stop(); if (!r || !r.ok) { const box = $('#worked'); if (box) box.hidden = true; } }
     // What happens to a payment nobody collects depends on the wallet version: a version 3 wallet sends it back, older ones keep it.
     if (r.data.again) throw new Error('This is taking longer than it should. Your payment is safe: press the button again to pick the run up, within 15 minutes.' + (A.version >= 3 ? ' After that it is returned to your wallet, less what the attempts cost and the network charge' + (A.can_hire_agents?.length ? ', and less anything it paid an agent it hired.' : '.') : ''));
     // The ticket is only let go on a result or an answer that says this payment is finished.
