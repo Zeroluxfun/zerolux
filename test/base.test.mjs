@@ -50,7 +50,7 @@ test('it is off unless the receiving address and both parts of the key are set, 
   const b = bazaar(AGENT);
   assert.deepEqual(b.info.input, { type: 'http', method: 'POST', bodyType: 'json', body: { input: 'A link to the page.' } }); assert.equal(b.schema.properties.input.additionalProperties, false);
   for (const k of b.schema.properties.input.required) assert.ok(k in b.info.input); // the example fits its own schema
-  const r = resourceOf(AGENT, 'https://zerolux.fun/a/7/run'); assert.equal(r.description, 'Page Briefing: Briefs you on any public page.'); assert.ok(r.serviceName.length <= 32);
+  const r = resourceOf(AGENT, 'https://zerolux.fun/a/7/run'); assert.equal(r.description, 'Page Briefing: Briefs you on any public page.'); assert.equal(r.serviceName, 'Page Briefing'); assert.equal(resourceOf({ ...AGENT, name: 'Robinhood Chain Address Report for Everyone' }, 'https://x/').serviceName, 'Robinhood Chain Address Report');
   assert.equal(requirements(AGENT, 'https://zerolux.fun/a/7/run').accepts[0].network, 'eip155:4663'); // what our own page and SDK sign against is unchanged
 });
 

@@ -183,7 +183,7 @@ function requirementsV2(agent, url, env = null) {
   const base = env && baseOn(env);
   return {
     x402Version: 2, error: 'Payment required',
-    resource: base ? resourceOf(agent, url) : { url, description: agent.name, mimeType: 'application/json' },
+    resource: base ? resourceOf(agent, String(url).split('?')[0]) : { url, description: agent.name, mimeType: 'application/json' },
     ...(base ? { extensions: { bazaar: bazaar(agent) } } : {}),
     accepts: [...(base ? [baseOffer(env, agent)] : []), {
       scheme: 'exact', network: 'eip155:' + CHAIN_ID, amount: String(agent.price), asset: USDG, payTo: agent.wallet, maxTimeoutSeconds: 600,

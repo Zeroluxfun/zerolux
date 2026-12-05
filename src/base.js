@@ -49,8 +49,10 @@ export function bazaar(agent) {
     },
   };
 }
+// A name of at most 32 characters, cut at a word and never mid-word.
+const short32 = (name) => { const s = ascii(name, 80); if (s.length <= 32) return s || 'Zero Lux agent'; const cut = s.slice(0, 33).replace(/\s+\S*$/, ''); return (cut.length >= 12 ? cut : s.slice(0, 32)).trim(); };
 // How the agent is named to a directory: plain words, nothing that reads as an instruction to whoever lists it.
-export const resourceOf = (agent, url) => { let spec = {}; try { spec = JSON.parse(agent.spec); } catch {} return { url, description: ascii((agent.name || '') + (spec.tagline ? ': ' + spec.tagline : ''), 480), mimeType: 'application/json', serviceName: ascii('Zero Lux: ' + (agent.name || ''), 32), tags: ['ai-agent', 'zero-lux'] }; };
+export const resourceOf = (agent, url) => { let spec = {}; try { spec = JSON.parse(agent.spec); } catch {} return { url, description: ascii((agent.name || '') + (spec.tagline ? ': ' + spec.tagline : ''), 480), mimeType: 'application/json', serviceName: short32(agent.name), tags: ['ai-agent', 'zero-lux'] }; };
 
 // ---- Coinbase's facilitator ----
 const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
