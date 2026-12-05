@@ -20,6 +20,7 @@ import { getDeliver, setDeliver, telegramHook, telegramReady } from './deliver.j
 import { listShops, getShop, nameShop, removeShop } from './shops.js';
 import { listTemplates, makeDraft, setCopying } from './templates-api.js';
 import { reviseAgent, revisions } from './revise.js';
+import { readBase, baseRun, baseReceipt, baseTick } from './base.js';
 import { guardTick, guardsView, guardView, findNow, ownerOf } from './guardwatch.js';
 import { setVerifiedOnly, tapTick } from './tap-api.js';
 import { getShelf, listTool, removeTool, shelfTick, shelfTools, shelfEarnings } from './shelf.js';
@@ -261,6 +262,20 @@ async function routeProduct(request, env, ctx, url) {
       if (request.method !== 'POST' && request.method !== 'GET') return json({ error: 'POST {"input": "..."} to run this agent.' }, 405, { allow: 'GET, POST', 'access-control-allow-origin': '*' });
       const a = await findAgent(env, m[1]);
       if (!a) return json({ error: 'not found' }, 404);
+      // A request paid in USDC on Base (src/base.js): the payment is settled there first, then the run is paid for by
+      // Zero Lux's own wallet here, as a card run is. Any other request goes on as before.
+      const onBase = request.method === 'POST' ? readBase(request) : null;
+      if (onBase) {
+        const text = await request.clone().text().catch(() => ''); let asked = ''; try { const b = JSON.parse(text || '{}'); asked = String(b?.input ?? b?.task ?? ''); } catch {}
+        const paid = await baseRun(request, env, a, asked, onBase);
+        if (paid.reply) { await afterCard(env, request); return open(paid.reply); }
+        const h = new Headers(request.headers); h.delete('payment-signature'); h.delete('x-payment');
+        const res = await hire(new Request(request.url, { method: 'POST', headers: h, body: text }), env, ctx, a, { pay: paid.pay });
+        await afterCard(env, request);
+        const done = await withReview(env, res), hh = new Headers(done.headers);
+        if (done.status === 200) for (const [k, v] of Object.entries(baseReceipt(paid.base))) hh.set(k, v);
+        return open(new Response(done.body, { status: done.status, headers: hh }));
+      }
       const ran = await hire(request, env, ctx, a);
       if (request.headers.get('x-credits') || request.headers.get('x-sample')) await afterCard(env, request);
       return open(await withReview(env, ran));
@@ -284,6 +299,7 @@ export default {
     if (env.FACTORY) ctx.waitUntil(filesTick(env).catch(() => {}));
     if (env.FACTORY) ctx.waitUntil(tapTick(env).catch(() => {}));
     if (env.FACTORY) ctx.waitUntil(shelfTick(env).catch(() => {}));
+    if (env.FACTORY) ctx.waitUntil(baseTick(env).catch(() => {}));
     if (env.FACTORY) ctx.waitUntil(guardTick(env).catch((e) => console.error('guard watch failed', e?.name)));
   },
 

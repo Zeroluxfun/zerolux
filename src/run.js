@@ -66,6 +66,7 @@ import { CODE_DEF, CODE_COST, CODE_RUNS, CODE_CALLS, CODE_LIMITS, CODE_TOOLS, co
 import { lessonsOf, lessonsNote, reflect, keepLesson } from './learn.js';
 import { takeRateBps, takePart } from './take.js';
 import { skillsNote, skillTool, SKILL_READS } from './skills.js';
+import { baseOn, baseOffer, bazaar, resourceOf } from './base.js';
 import { BROWSE_DEF, BROWSE_COST, BROWSES, LOOKS, browsePage, lookPage, thin } from './browse.js';
 import { pick, search, RECALL_DEF, KEEP_NOTES, SHOW_NOTES, SHOW_LESSONS, RECALLS } from './recall.js';
 import { splitDef, cleanParts, runPart, partsBlock, MAX_PARTS, MAX_PARTS_LONG, PART_STEPS, PART_STEPS_LONG, SPLIT_MIN_ROOM } from './parts.js';
@@ -176,18 +177,22 @@ const now = () => new Date().toISOString();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // The same terms in the newer x402 layout (version 2), which travels in a response header.
-function requirementsV2(agent, url) {
+function requirementsV2(agent, url, env = null) {
+  // With paying on Base switched on (src/base.js), the offer there comes first, since a directory reads the first, and
+  // the listing a directory needs goes with it. The USDG offer on Robinhood Chain is always there.
+  const base = env && baseOn(env);
   return {
     x402Version: 2, error: 'Payment required',
-    resource: { url, description: agent.name, mimeType: 'application/json' },
-    accepts: [{
+    resource: base ? resourceOf(agent, url) : { url, description: agent.name, mimeType: 'application/json' },
+    ...(base ? { extensions: { bazaar: bazaar(agent) } } : {}),
+    accepts: [...(base ? [baseOffer(env, agent)] : []), {
       scheme: 'exact', network: 'eip155:' + CHAIN_ID, amount: String(agent.price), asset: USDG, payTo: agent.wallet, maxTimeoutSeconds: 600,
       extra: { name: USDG_DOMAIN.name, version: USDG_DOMAIN.version, ...(agent.identity_id ? { erc8004: { registry: `eip155:${CHAIN_ID}:${IDENTITY}`, agentId: String(agent.identity_id) } } : {}) },
     }],
   };
 }
 const b64 = (o) => btoa(unescape(encodeURIComponent(JSON.stringify(o))));
-const paymentRequired = async (env, agent, url) => json({ ...requirements(agent, url, await mayHire(env, agent).catch(() => [])), ...((await verifiedOnly(env, agent.id)) ? { verified_only: true, verified_note: ONLY_NOTE } : {}) }, 402, { 'payment-required': b64(requirementsV2(agent, url)) });
+const paymentRequired = async (env, agent, url) => json({ ...requirements(agent, url, await mayHire(env, agent).catch(() => [])), ...((await verifiedOnly(env, agent.id)) ? { verified_only: true, verified_note: ONLY_NOTE } : {}) }, 402, { 'payment-required': b64(requirementsV2(agent, url, env)) });
 // The agents this one may pay during a run, by number and name, for the terms a customer reads before paying. Taken from
 // the figures already kept for the floor (the owner's on-chain list, read at most once a minute elsewhere): no chain read here.
 // There is ONE source for both what a customer is told and what a run may do: the list kept with the floor's figures
