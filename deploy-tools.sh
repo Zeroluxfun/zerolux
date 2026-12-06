@@ -92,5 +92,6 @@ add "ALTER TABLE runs ADD COLUMN steps TEXT"
 add "CREATE TABLE IF NOT EXISTS proofs (run_id TEXT PRIMARY KEY, agent_id INTEGER NOT NULL, output TEXT NOT NULL, output_hash TEXT NOT NULL, canon_hash TEXT NOT NULL, steps TEXT, published_at TEXT NOT NULL, hidden INTEGER NOT NULL DEFAULT 0, chain_ok INTEGER NOT NULL DEFAULT 0)"
 add "CREATE INDEX IF NOT EXISTS proofs_canon ON proofs (canon_hash)"
 add "CREATE INDEX IF NOT EXISTS proofs_agent ON proofs (agent_id, published_at)"
+add "CREATE TABLE IF NOT EXISTS tx_intents (id TEXT PRIMARY KEY, run_id TEXT, agent_id INTEGER, intent TEXT NOT NULL, warnings TEXT, created_at TEXT NOT NULL, expires_at TEXT NOT NULL);"
 echo "Database ready."
 npx wrangler deploy

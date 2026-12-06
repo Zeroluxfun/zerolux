@@ -200,3 +200,6 @@ CREATE TABLE IF NOT EXISTS guard_events (id INTEGER PRIMARY KEY AUTOINCREMENT, g
 CREATE INDEX IF NOT EXISTS guard_events_guard ON guard_events (guard, kind, call_id);
 CREATE TABLE IF NOT EXISTS base_payments (id TEXT PRIMARY KEY, agent_id INTEGER NOT NULL, payer TEXT NOT NULL, nonce TEXT NOT NULL, amount INTEGER NOT NULL, state TEXT NOT NULL, tx TEXT, created_at TEXT NOT NULL, settled_at TEXT);
 CREATE TABLE IF NOT EXISTS usdg_topups (id TEXT PRIMARY KEY, account TEXT NOT NULL, payer TEXT NOT NULL, amount INTEGER NOT NULL, state TEXT NOT NULL, tx TEXT, created_at TEXT NOT NULL);
+
+-- Transactions an agent prepared for its customer to sign (src/act.js). Kept 7 days; never sent by Zero Lux.
+CREATE TABLE IF NOT EXISTS tx_intents (id TEXT PRIMARY KEY, run_id TEXT, agent_id INTEGER, intent TEXT NOT NULL, warnings TEXT, created_at TEXT NOT NULL, expires_at TEXT NOT NULL);

@@ -28,6 +28,7 @@ export const TOOLS = {
   calculate: 'Exact arithmetic',
   run_code: 'Run code: work on data, and use its other tools many times in one step',
   remember: 'Keep notes about each customer between runs',
+  prepare_transaction: 'Prepare transactions for the customer to sign: buy stock tokens, swap, send',
 };
 // A search and a picture cost money of their own each time, so an agent that has one cannot be priced below what a run using it costs.
 export const TOOL_FLOOR = { web_search: 50_000, make_image: 100_000 }; // $0.05, $0.10
@@ -129,7 +130,7 @@ The user describes the job. Reply with ONLY a JSON object:
  "instructions": the full system prompt for the agent: its role, the steps it takes, what a finished answer contains, what it refuses, and how it formats output. 150-500 words. It must tell the agent to finish the job in one reply without asking follow-up questions.
  "input_hint": a short placeholder telling the customer what to send,
  "model": "fast" for simple lookups, rewriting, summarising, classification; "smart" for analysis, code, planning or anything a mistake would make costly,
- "tools": array from ["web_search","fetch_url","browse","market_data","read_chain","make_image","calculate","remember"], only the ones the job needs. web_search if the job needs anything recent or needs to find sources. fetch_url if the job reads a web page the customer names or one a search finds. market_data if the job needs live prices of coins, tokens or stock tokens. read_chain if the job needs facts from Robinhood Chain: what an address or token is, a balance, a read-only contract call, or what a transaction did. make_image if a finished answer includes a picture made for the customer. calculate if the job has sums that must be right. remember if knowing a returning customer helps. The instructions must say when to use each tool the agent is given,
+ "tools": array from ["web_search","fetch_url","browse","market_data","read_chain","make_image","calculate","remember","prepare_transaction"], only the ones the job needs. web_search if the job needs anything recent or needs to find sources. fetch_url if the job reads a web page the customer names or one a search finds. market_data if the job needs live prices of coins, tokens or stock tokens. read_chain if the job needs facts from Robinhood Chain: what an address or token is, a balance, a read-only contract call, or what a transaction did. make_image if a finished answer includes a picture made for the customer. calculate if the job has sums that must be right. remember if knowing a returning customer helps. The instructions must say when to use each tool the agent is given,
  "price_usd": a fair price per call between 0.02 and 5
 }
 If the job says the agent should hire, pay or pass part of the work to other agents, keep that in the instructions: its owner can give it a hire_agent tool that pays another agent out of the run and returns that agent's answer. Say when to use the tool and what to do with the answer, and never tell the agent not to hire. Do not put hire_agent in "tools".
