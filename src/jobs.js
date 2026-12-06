@@ -98,7 +98,7 @@ const stepsOf = async (env, id) => (await env.DB.prepare('SELECT * FROM job_step
 const jobRow = (env, id) => env.DB.prepare('SELECT j.*, a.name AS agent_name, (SELECT 1 FROM reviews v WHERE v.run_id = j.run_id) AS reviewed FROM jobs j JOIN agents a ON a.id = j.agent_id WHERE j.id = ?').bind(id).first();
 
 export async function createJob(request, env) {
-  if (!cardOn(env)) return json({ error: 'Long jobs are paid from card credit, and card payment is not switched on.' }, 503);
+  if (!env.CARD_PAYER_KEY) return json({ error: 'Long jobs are paid from credit, and credit is not switched on.' }, 503);
   if (!env.JOBS) return json({ error: 'Long jobs are not switched on.' }, 503);
   const account = await who(request), body = await readJson(request);
   if (!account || !body) return json({ error: 'Send JSON with your credit code in x-credits.' }, 400);

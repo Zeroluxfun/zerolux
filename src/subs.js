@@ -9,7 +9,7 @@
 //   POST /api/subs       x-credits, {"agent", "input", "every": "hour"|"day"|"week"|"watch", "hour"?, "dow"?,
 //                                    "watch"?: {"coin", "when": "above"|"below", "price"}, "webhook"?}
 //   GET  /api/subs       x-credits                       -> the account's standing orders and their latest results
-//   POST /api/subs/:id   x-credits, {"action": "pause"|"resume"|"cancel"}
+//   POST /api/subs/:id   x-credits, {"action": "pause"|"resume"|"cancel"|"now"}   (now: run a check at once)
 //
 // It stops by itself, and says why, when the credit no longer covers a run, when the agent's price rises above the
 // price it was set up at, when the agent leaves the line, or after three runs in a row that did not deliver.
@@ -61,7 +61,7 @@ const view = (s) => ({
 async function who(request) { const secret = request.headers.get('x-credits') || ''; return isAccount(secret) ? sha(secret) : null; }
 
 export async function createSub(request, env) {
-  if (!cardOn(env)) return json({ error: 'Standing orders are paid from card credit, and card payment is not switched on.' }, 503);
+  if (!env.CARD_PAYER_KEY) return json({ error: 'Standing orders are paid from credit, and credit is not switched on.' }, 503);
   const account = await who(request), body = await readJson(request);
   if (!account || !body) return json({ error: 'Send JSON with your credit code in x-credits.' }, 400);
   if (!(await allow(env, 'subnew:' + clientKey(request), 40))) return json({ error: 'That is enough new standing orders for today.' }, 429);
@@ -77,7 +77,7 @@ export async function createSub(request, env) {
   const a = await findAgent(env, String(body.agent));
   if (!a || a.status !== 'live') return json({ error: 'That agent is not taking runs.' }, 409);
   if (await verifiedOnly(env, a.id)) return json({ error: 'That agent takes work only from verified agents, one signed request at a time.' }, 409);
-  if ((await balanceOf(env, account)) < Number(a.price)) return json({ error: `Your credit does not cover one run (${dollars(a.price)}). Add credit by card first.`, topup: true }, 402);
+  if ((await balanceOf(env, account)) < Number(a.price)) return json({ error: `Your credit does not cover one run (${dollars(a.price)}). Add credit first, from your wallet or by card.`, topup: true }, 402);
   const id = hexOf(crypto.getRandomValues(new Uint8Array(16))), t = now();
   // A schedule runs once straight away, so its first result is there to read; a watch waits for its price.
   const made = await env.DB.prepare(
@@ -100,7 +100,7 @@ export async function listSubs(request, env) {
   });
 }
 
-export async function changeSub(request, env, id) {
+export async function changeSub(request, env, id, ctx = null) {
   const account = await who(request), body = await readJson(request);
   if (!account || !body) return json({ error: 'Send JSON with your credit code in x-credits.' }, 400);
   const s = await env.DB.prepare("SELECT * FROM subs WHERE id = ? AND account = ? AND status != 'ended'").bind(id, account).first();
@@ -114,7 +114,22 @@ export async function changeSub(request, env, id) {
     const on = await env.DB.prepare(`UPDATE subs SET status = 'on', reason = NULL, fails = 0, armed = 0, max_price = ?1, next_at = ?2 WHERE id = ?3 AND (SELECT COUNT(*) FROM subs WHERE account = ?4 AND status = 'on') < ?5`)
       .bind(Number(a.price), s.every === 'watch' ? now() : nextAt(s), id, account, MAX_ORDERS).run();
     if (!on.meta.changes) return json({ error: `An account can have ${MAX_ORDERS} standing orders switched on. Cancel one first.` }, 400);
-  } else return json({ error: 'action is pause, resume or cancel.' }, 400);
+  } else if (body.action === 'now') {
+    // A check run now, when its customer asks, paid like any other run: one at a time, and a few a day.
+    if (s.status !== 'on') return json({ error: 'Switch it on first.' }, 409);
+    if (s.every === 'watch') return json({ error: 'A price watch runs when its price crosses its line.' }, 400);
+    if (await env.DB.prepare("SELECT 1 FROM deliveries WHERE sub_id = ? AND status = 'pending'").bind(id).first()) return json({ error: 'A check is already under way. Wait for it to finish.' }, 409);
+    if (!(await allow(env, 'subnow:' + account, 24))) return json({ error: 'That is enough checks on demand for today.' }, 429);
+    // A run the schedule already owes is the one taken now, so the timer does not run it a second time.
+    let slot = null;
+    if (s.next_at && s.next_at <= now()) { const moved = await env.DB.prepare("UPDATE subs SET next_at = ? WHERE id = ? AND next_at = ? AND status = 'on'").bind(nextAt(s), id, s.next_at).run(); if (moved.meta.changes) slot = s.next_at.slice(0, 16); }
+    const did = await open(env, s, slot || 'now-' + now().slice(0, 19), null);
+    await attempt(env, ctx, did);
+    const d = await env.DB.prepare('SELECT status, quiet, run_id, error FROM deliveries WHERE id = ?').bind(did).first();
+    const row = await env.DB.prepare('SELECT s.*, a.name AS agent_name FROM subs s JOIN agents a ON a.id = s.agent_id WHERE s.id = ?').bind(id).first();
+    // `pending` means the run is still working: the timer sees it through, and GET /api/subs shows it when it is done.
+    return json({ ok: true, sub: view(row), check: { id: did, status: d?.status || 'pending', quiet: !!d?.quiet, run: d?.run_id || null, error: d?.error || null } });
+  } else return json({ error: 'action is pause, resume, cancel or now.' }, 400);
   const row = await env.DB.prepare('SELECT s.*, a.name AS agent_name FROM subs s JOIN agents a ON a.id = s.agent_id WHERE s.id = ?').bind(id).first();
   return json({ ok: true, sub: view(row) });
 }
@@ -186,7 +201,7 @@ async function attempt(env, ctx, id) {
 }
 
 export async function subsTick(env, ctx) {
-  if (!cardOn(env)) return;
+  if (!env.CARD_PAYER_KEY) return;
   const t = now(), due = [];
   // Runs already owed and not finished (a payment still confirming, a run still working) come first.
   for (const d of (await env.DB.prepare("SELECT id FROM deliveries WHERE status = 'pending' ORDER BY created_at LIMIT ?").bind(PER_TICK).all()).results) due.push(d.id);

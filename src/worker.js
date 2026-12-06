@@ -145,7 +145,7 @@ async function routeProduct(request, env, ctx, url) {
     // Standing orders: an agent run on a schedule or a price watch, paid from the customer's credit.
     if (p === '/api/subs') return request.method === 'POST' ? createSub(request, env) : request.method === 'GET' ? listSubs(request, env) : new Response(null, { status: 405, headers: { allow: 'GET, POST' } });
     const sb = p.match(/^\/api\/subs\/([0-9a-f]{32})$/);
-    if (sb) return request.method === 'POST' ? changeSub(request, env, sb[1]) : new Response(null, { status: 405, headers: { allow: 'POST' } });
+    if (sb) return request.method === 'POST' ? changeSub(request, env, sb[1], ctx) : new Response(null, { status: 405, headers: { allow: 'POST' } });
     // Where results are sent when nobody is on the site: a Discord or Slack webhook, Telegram.
     if (p === '/api/deliver') return request.method === 'POST' ? setDeliver(request, env) : request.method === 'GET' ? getDeliver(request, env) : new Response(null, { status: 405, headers: { allow: 'GET, POST' } });
     if (p === '/api/telegram/hook') return request.method === 'POST' ? telegramHook(request, env) : new Response(null, { status: 405, headers: { allow: 'POST' } });

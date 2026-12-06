@@ -845,7 +845,7 @@ async function pageAgent() {
       $('#or-go').addEventListener('click', async () => {
         const input = withFiles($('#input').value.trim()), every = $('#or-every').value, b = $('#or-go');
         if (!input) { $('#input').focus(); say('Write what the agent should work on each time.'); return; }
-        if (!code() || !(bal >= Number(A.price))) { $('#card-packs').hidden = false; say('A standing order is paid from credit. Buy credit by card first, then press Start again.'); return; }
+        if (!code() || !(bal >= Number(A.price))) { $('#card-packs').hidden = false; say('A standing order is paid from credit. Add credit above, from your wallet or by card, then press Start again.'); return; }
         // The time is chosen in the visitor's own clock and sent as the matching hour (and weekday) in UTC.
         const t = new Date(); t.setHours(Number($('#or-hour').value), 0, 0, 0);
         if (every === 'week') { const want = Number($('#or-dow').value); for (let i = 0; i < 7 && t.getDay() !== want; i++) t.setDate(t.getDate() + 1); }
@@ -1235,7 +1235,7 @@ async function pageInbox() {
     $('#i-orders').replaceChildren(...r.data.subs.map((s) => el('div', { class: 'ord' },
       el('div', { class: 'row', style: 'gap:10px;justify-content:space-between' },
         el('div', { class: 'row', style: 'gap:10px' }, el('a', { href: '/a/' + s.agent_id }, el('b', { text: s.agent || 'Unit ' + s.agent_id })), el('span', { class: 'chip' + (s.status === 'on' ? ' hot' : ''), text: s.status === 'on' ? 'On' : 'Stopped' }), el('span', { class: 'note', text: when(s) + ' · ' + usd(s.price) + ' a run' })),
-        el('div', { class: 'row', style: 'gap:8px' }, el('button', { class: 'pill quiet sm', type: 'button', text: s.status === 'on' ? 'Pause' : 'Switch on', onclick: () => act(s.id, s.status === 'on' ? 'pause' : 'resume') }), el('button', { class: 'pill quiet sm', type: 'button', text: 'Cancel', onclick: () => act(s.id, 'cancel') }))),
+        el('div', { class: 'row', style: 'gap:8px' }, s.status === 'on' && s.every !== 'watch' ? el('button', { class: 'pill quiet sm', type: 'button', text: 'Check now', onclick: (e) => { e.currentTarget.disabled = true; e.currentTarget.textContent = 'Checking…'; act(s.id, 'now'); } }) : null, el('button', { class: 'pill quiet sm', type: 'button', text: s.status === 'on' ? 'Pause' : 'Switch on', onclick: () => act(s.id, s.status === 'on' ? 'pause' : 'resume') }), el('button', { class: 'pill quiet sm', type: 'button', text: 'Cancel', onclick: () => act(s.id, 'cancel') }))),
       el('p', { class: 'note', text: shownAsk(s.input).length > 220 ? shownAsk(s.input).slice(0, 220) + '…' : shownAsk(s.input) }),
       s.changes ? el('p', { class: 'note', text: 'Watching for changes: it reports only what is new.' + (s.seen_at ? ' Last checked ' + clock(s.seen_at) + '.' : '') }) : null,
       el('p', { class: 'note', text: s.note || (s.status !== 'on' ? 'Paused.' : s.next_at ? 'Next run ' + clock(s.next_at) + '. ' + s.runs + (s.runs === 1 ? ' run so far.' : ' runs so far.') : s.runs + (s.runs === 1 ? ' run so far.' : ' runs so far.')) }))));
