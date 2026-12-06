@@ -9,6 +9,7 @@ const fact = (k, v) => [el('dt', { text: k }), el('dd', {}, v)];
 const SCAN = 'https://robinhoodchain.blockscout.com';
 const link = (kind, v, text) => el('a', { class: 'u', href: SCAN + '/' + kind + '/' + v, target: '_blank', rel: 'noopener', text: text || v.slice(0, 8) + '…' + v.slice(-6) });
 const num = (s, sig = 6) => { const n = Number(s); return !Number.isFinite(n) ? String(s) : n >= 1000 ? n.toLocaleString('en-US', { maximumFractionDigits: 2 }) : String(Number(n.toPrecision(sig))); };
+const tidy = (s) => String(s).replace(/\d+\.\d{7,}/g, (m) => num(m)); // long amounts, to six figures, for reading only
 const tok = (t) => el('span', {}, t.symbol + (t.native ? '' : ' '), t.native ? '' : link('token', t.address, '(' + t.address.slice(0, 6) + '…' + t.address.slice(-4) + ')'), t.known ? '' : el('b', { class: 'err', text: ' not on Zero Lux\'s list' }));
 const eth = () => window.ethereum;
 const err = (t) => { $('#tx-err').textContent = t || ''; };
@@ -51,11 +52,11 @@ async function check() {
   if (!v.ok) { $('#tx-step').textContent = 'This page will not offer it.'; err('What would be signed does not match what is shown: ' + v.problems.join(' ')); return; }
   const e = built.effects;
   $('#tx-check').replaceChildren(...(e.kind === 'swap'
-    ? [...fact('You pay', v.shows.pay), ...fact('You get about', num(e.get.expected) + ' ' + e.get.symbol), ...fact('At the least', v.shows.min), ...fact('Route', e.route + ' (' + e.fees.join(', ') + ' pool fee)')]
+    ? [...fact('You pay', v.shows.pay), ...fact('You get about', num(e.get.expected) + ' ' + e.get.symbol), ...fact('At the least', tidy(v.shows.min)), ...fact('Route', e.route + ' (' + e.fees.join(', ') + ' pool fee)')]
     : [...fact('You send', v.shows.pay), ...fact('To', v.shows.to)]),
     ...fact('Network fee', 'about ' + num(built.gas_eth, 3) + ' ETH'));
   $('#tx-check').hidden = false;
-  $('#tx-calls').replaceChildren(...built.calls.map((c, i) => el('li', { id: 'tx-c' + i, text: c.what })));
+  $('#tx-calls').replaceChildren(...built.calls.map((c, i) => el('li', { id: 'tx-c' + i, text: tidy(c.what) })));
   $('#tx-calls').hidden = false;
   $('#tx-step').textContent = 'Checked on the chain as ' + from.slice(0, 6) + '…' + from.slice(-4) + ' just now. ' + (built.calls.length > 1 ? 'Your wallet will ask you twice: first to let Uniswap take exactly what you pay, then for the swap.' : 'Your wallet will ask you once.');
   $('#tx-sign').textContent = built.calls.length > 1 ? 'Sign both' : 'Sign';
@@ -76,12 +77,12 @@ async function sign() {
   try {
     for (const [i, c] of built.calls.entries()) {
       const li = $('#tx-c' + i);
-      li.textContent = c.what + ': confirm in your wallet…';
+      const what = tidy(c.what); li.textContent = what + ': confirm in your wallet…';
       const hash = await eth().request({ method: 'eth_sendTransaction', params: [{ from, to: c.to, data: c.data, value: '0x' + BigInt(c.value).toString(16) }] });
-      li.replaceChildren(c.what + ': sent, waiting for the chain… ', link('tx', hash, 'view'));
+      li.replaceChildren(what + ': sent, waiting for the chain… ', link('tx', hash, 'view'));
       const ok = await wait(hash);
-      if (ok === false) { li.replaceChildren(c.what + ': it failed on the chain. ', link('tx', hash, 'view')); throw new Error('That transaction failed on the chain, so nothing after it was sent. Nothing was lost except its network fee.'); }
-      li.replaceChildren(c.what + (ok ? ': done. ' : ': sent, not yet confirmed. '), link('tx', hash, 'view'));
+      if (ok === false) { li.replaceChildren(what + ': it failed on the chain. ', link('tx', hash, 'view')); throw new Error('That transaction failed on the chain, so nothing after it was sent. Nothing was lost except its network fee.'); }
+      li.replaceChildren(what + (ok ? ': done. ' : ': sent, not yet confirmed. '), link('tx', hash, 'view'));
     }
     $('#tx-step').textContent = 'Done. It is in your wallet\'s history and on the chain.';
     $('#tx-sign').hidden = true;
