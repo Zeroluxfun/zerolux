@@ -46,6 +46,26 @@ async function connect() {
 // Whose signature counts as the owner's: for an agent behind a guard (/guard), the guard's ordinary key.
 const ownerKey = (A) => String((A.guard && A.guard.controller) || A.owner).toLowerCase();
 const sendTx = (from, to, data) => eth().request({ method: 'eth_sendTransaction', params: [{ from, to, data }] });
+// Signing in with a wallet (src/signin.js): the wallet's own credit code, the same on any device. Credit this browser
+// already holds under another code is moved to it, except credit bought by card, which stays with its own code.
+async function walletSignIn() {
+  const from = await connect();
+  const first = await api('/api/credits/signin', { prepare: true, address: from });
+  if (!first.ok) throw new Error(first.data.error || 'Signing in is not available just now.');
+  const asHex = '0x' + [...new TextEncoder().encode(first.data.message)].map((v) => v.toString(16).padStart(2, '0')).join('');
+  const signature = await eth().request({ method: 'personal_sign', params: [asHex, from] });
+  const r = await api('/api/credits/signin', { address: from, time: first.data.time, signature });
+  if (!r.ok) throw new Error(r.data.error || 'That did not go through.');
+  let old = null, note = ''; try { old = localStorage.getItem('zl-credit'); } catch {}
+  if (old && /^[0-9a-f]{64}$/.test(old) && old !== r.data.code) {
+    const m = await api('/api/credits/move', { to: r.data.code }, { 'x-credits': old });
+    if (m.ok) { if (Number(m.data.moved) > 0 || m.data.orders) note = 'Moved $' + (Number(m.data.moved) / 1e6).toFixed(2) + ' of credit' + (m.data.orders ? ' and ' + m.data.orders + ' standing order' + (m.data.orders === 1 ? '' : 's') : '') + ' from this browser to your wallet.'; }
+    else if (m.data.card) return { ...r.data, kept: true, note: m.data.error };
+    else throw new Error(m.data.error || 'This browser\'s credit could not be moved. Try again.');
+  }
+  try { localStorage.setItem('zl-credit', r.data.code); localStorage.setItem('zl-wallet', from); } catch { throw new Error('This browser will not keep your sign-in. Turn off private browsing and try again.'); }
+  return { ...r.data, note };
+}
 const explain = (e) => (e?.code === 4001 ? 'You declined it in your wallet.' : e?.message || 'Something went wrong.');
 
 // An agent's answer as page content, drawn by the code library's renderer (bold, lists, code, links, and any picture
@@ -772,7 +792,8 @@ async function pageAgent() {
       const b = $('#wc-go'), note = (t, cls = 'note') => { $('#wc-note').className = cls; $('#wc-note').textContent = t; };
       b.disabled = true; note('');
       try {
-        if (!code() && !setCode(rnd(32))) throw new Error('This browser will not keep the credit code, so credit bought here would be lost. Turn off private browsing and try again.');
+        // Credit bought from a wallet goes to that wallet's own code, the same on any device; a code made at random only if signing in is off.
+        if (!code()) { try { await walletSignIn(); } catch (x) { if (x?.code === 4001) throw x; if (!setCode(rnd(32))) throw new Error('This browser will not keep the credit code, so credit bought here would be lost. Turn off private browsing and try again.'); } }
         const from = await connect(), usdAmount = Number($('#wc-usd').value), acct = await account(code());
         const first = await api('/api/credits/usdg', { account: acct, usd: usdAmount });
         if (!first.ok) throw new Error(first.data.error || 'That did not go through. Try again.');
@@ -786,6 +807,14 @@ async function pageAgent() {
         if (!r.ok) throw new Error(r.data.error || 'That did not go through. Try again.');
         note('Added ' + usd(r.data.credit) + ' of credit. Your credit code is below: keep it, it is what spends the credit.', 'ok'); await refresh();
       } catch (x) { note(explain(x), 'err'); }
+      b.disabled = false;
+    });
+    try { const w = localStorage.getItem('zl-wallet'); if (w && $('#wc-signin')) $('#wc-signin').textContent = 'Signed in · ' + w.slice(0, 6) + '…' + w.slice(-4); } catch {}
+    $('#wc-signin')?.addEventListener('click', async () => {
+      const b = $('#wc-signin'), note = (t, cls) => { $('#wc-note').className = cls; $('#wc-note').textContent = t; };
+      b.disabled = true;
+      try { const r = await walletSignIn(); note(r.kept ? r.note : 'Signed in as ' + r.address.slice(0, 6) + '…' + r.address.slice(-4) + '. Your credit, standing orders and watches follow this wallet on any device.' + (r.note ? ' ' + r.note : ''), 'ok'); if (!r.kept) b.textContent = 'Signed in · ' + r.address.slice(0, 6) + '…' + r.address.slice(-4); await refresh(); }
+      catch (x) { note(explain(x), 'err'); }
       b.disabled = false;
     });
     const refresh = async () => { const c = code(); if (c) { const r = await api('/api/credits', null, { 'x-credits': c }); if (r.ok) { bal = Number(r.data.balance); hold = !!r.data.on_hold; } } draw(); };
@@ -1217,7 +1246,12 @@ async function pageLock() {
 // ---- the inbox: standing orders and what they delivered, for whoever holds this browser's credit code ----
 async function pageInbox() {
   let code = null; try { const v = localStorage.getItem('zl-credit'); code = /^[0-9a-f]{64}$/.test(v || '') ? v : null; } catch {}
-  if (!code) { $('#i-say').textContent = 'This browser holds no Zero Lux credit, so it has no standing orders. Credit is bought by card on any agent\'s page.'; return; }
+  if (!code) {
+    const b = el('button', { class: 'pill sm', type: 'button', text: 'Sign in with your wallet' });
+    b.addEventListener('click', async () => { b.disabled = true; try { await walletSignIn(); location.reload(); } catch (x) { b.disabled = false; $('#i-err').textContent = explain(x); } });
+    $('#i-say').replaceChildren('This browser holds no Zero Lux credit yet. Sign in with your wallet to see your standing orders and watches on any device, or add credit on any agent\'s page. ', b);
+    return;
+  }
   const head = { 'x-credits': code }, DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const clock = (iso) => new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   const when = (s) => {
