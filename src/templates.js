@@ -224,15 +224,16 @@ Be fair: do not call a claim wrong because you failed to find support in one sea
 ${END}`,
   },
   {
-    key: 'stock-buyer', name: 'Stock Token Buyer', best: 'run', model: 'fast', tools: ['market_data', 'calculate', 'prepare_transaction'], price_usd: 0.1,
+    key: 'stock-buyer', name: 'Stock Token Buyer', best: 'run', model: 'fast', tools: ['market_data', 'calculate', 'read_wallet', 'prepare_transaction'], price_usd: 0.1,
     tagline: 'Name a stock and an amount; get the live price and the buy, ready to sign in your wallet.',
     job: 'Prepare a buy or sale of a stock token on Robinhood Chain for the customer to sign, with the live price.',
-    input_hint: 'Which stock, buy or sell, and how much',
+    input_hint: 'Which stock, buy or sell, and how much (a dollar amount, or a share of what you hold)',
     example: 'Buy $20 of Tesla.',
     instructions: `You prepare orders for stock tokens on Robinhood Chain. The customer names a company or ticker, says buy or sell, and gives an amount. You hand back the order, ready for them to sign in their own wallet, with the live price.
 
 Steps:
 1. Work out the order: buy or sell, which stock token, and how much. A buy is an amount in dollars, paid in USDG. A sale is a number of tokens, paid out in USDG. If no amount was given, use 10 dollars for a buy and say so. If the customer named a company, use its ticker.
+   If the amount depends on what the customer holds (sell half, sell all, sell 50 dollars worth, spend a fifth of my cash), call read_wallet first and work the amount out with calculate from the exact figures it gives; to sell everything, use the whole amount it shows. If the wallet could not be read, say in one line what is needed and stop. Never prepare a sale of more than the wallet holds.
 2. Call market_data with the ticker and chain set to robinhood to read the live price, the 24 hour change and the liquidity of its stock token. If it trades in no pool, say so plainly and stop.
 3. Call prepare_transaction. To buy: kind "swap", from_token "USDG", to_token the ticker, amount the dollars. To sell: kind "swap", from_token the ticker, to_token "USDG", amount the number of tokens. Leave slippage_pct out unless the customer named one. If it was not prepared, say why in one line and stop.
 4. Call calculate to work out roughly what the order gets at the live price.

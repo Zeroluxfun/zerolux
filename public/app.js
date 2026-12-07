@@ -872,13 +872,23 @@ async function pageAgent() {
       $('#or-coin').replaceChildren(...(cfg.orders.stocks?.length ? [el('optgroup', { label: 'Stock tokens on Robinhood Chain' }, ...cfg.orders.stocks.map(opt)), el('optgroup', { label: 'Coins' }, ...cfg.orders.coins.map(opt))] : cfg.orders.coins.map(opt)));
       // An agent that can prepare a transaction (src/act.js) turns a schedule or a price watch into an order: each time it fires, the trade arrives ready to sign.
       const acts = A.tools.includes('prepare_transaction');
+      // An agent that can read a wallet (src/wallet.js) is told whose: an order runs from credit, so no wallet pays for it. A wallet already connected to this site is filled in without asking anything of it.
+      const sees = A.tools.includes('read_wallet');
+      if (sees) {
+        $('#or-wallet').hidden = false;
+        try { $('#or-wallet').value = localStorage.getItem('zl-wallet') || ''; } catch {}
+        try { eth()?.request({ method: 'eth_accounts' }).then((got) => { if (got?.[0] && !$('#or-wallet').value) $('#or-wallet').value = got[0]; }).catch(() => {}); } catch {}
+      }
       if (acts) $('#or-note').replaceChildren('Each time it fires, this agent prepares the trade in the box above and sends it to you ready to sign. Nothing moves until you sign it in your own wallet. Each run costs this agent\'s price from your credit; results go to ', el('a', { href: '/inbox', text: 'your inbox' }), '.');
       $('#or-unit').addEventListener('change', () => { $('#or-price').placeholder = $('#or-unit').value === 'pct' ? 'Percent, such as 5' : 'Price in US dollars'; });
       const shape = () => { const v = $('#or-every').value; $('#or-dow').hidden = v !== 'week'; $('#or-hour').hidden = v === 'hour' || v === 'watch'; $('#or-watch').hidden = v !== 'watch'; if ($('#or-changes-row')) $('#or-changes-row').style.display = v === 'watch' ? 'none' : 'flex'; $('#or-go').textContent = v === 'watch' ? 'Start watching' : 'Start'; };
       $('#or-every').addEventListener('change', shape); shape();
       $('#or-go').addEventListener('click', async () => {
-        const input = withFiles($('#input').value.trim()), every = $('#or-every').value, b = $('#or-go');
+        let input = withFiles($('#input').value.trim());
+        const every = $('#or-every').value, b = $('#or-go'), mine = sees ? $('#or-wallet').value.trim() : '';
         if (!input) { $('#input').focus(); say('Write what the agent should work on each time.'); return; }
+        if (mine && !/^0x[0-9a-fA-F]{40}$/.test(mine)) { $('#or-wallet').focus(); say('That is not a wallet address. It starts with 0x and has 42 characters.'); return; }
+        if (mine) { try { localStorage.setItem('zl-wallet', mine); } catch {} if (!input.toLowerCase().includes(mine.toLowerCase())) input += '\n\nMy wallet on Robinhood Chain: ' + mine; }
         if (!code() || !(bal >= Number(A.price))) { $('#card-packs').hidden = false; say('A standing order is paid from credit. Add credit above, from your wallet or by card, then press Start again.'); return; }
         // The time is chosen in the visitor's own clock and sent as the matching hour (and weekday) in UTC.
         const t = new Date(); t.setHours(Number($('#or-hour').value), 0, 0, 0);

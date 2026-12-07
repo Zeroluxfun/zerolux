@@ -101,6 +101,7 @@
                 <select id="or-unit" aria-label="How the line is set"><option value="usd">this price ($)</option><option value="pct">today's price by (%)</option></select>
                 <input id="or-price" type="number" min="0" step="any" placeholder="Price in US dollars" aria-label="Price in US dollars, or percent" style="flex:1 1 180px">
               </div>
+              <input id="or-wallet" type="text" maxlength="42" placeholder="Your wallet address, so the agent can see what you hold" aria-label="Your wallet address on Robinhood Chain" spellcheck="false" autocomplete="off" hidden>
               <input id="or-hook" type="url" maxlength="300" placeholder="Optional: a Discord or Slack webhook to post each result to" aria-label="A webhook to post each result to" spellcheck="false" autocomplete="off">
               <label id="or-changes-row" class="note" style="display:flex;gap:10px;align-items:flex-start;margin-top:8px"><input type="checkbox" id="or-changes" style="width:auto;margin-top:5px;flex:none"><span>Only tell me when something changes. The agent keeps notes between checks and stays quiet when nothing is new. Every check is still a paid run; quiet ones are kept in your inbox.</span></label>
               <div class="row" style="justify-content:space-between">

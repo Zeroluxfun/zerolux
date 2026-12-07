@@ -57,6 +57,7 @@ import { reader, signer, walletAbi, wallet2Abi, wallet3Abi, factory3Abi, usdgAbi
 import { MODELS, json, chat, allow, clientKey, today } from './line.js';
 import { cardPay, cardRunExists, cardPayer } from './credits.js';
 import { PREPARE_DEF, prepareTx } from './act.js';
+import { WALLET_DEF, WALLET_READS, readWallet } from './wallet.js';
 import { privateKeyToAccount } from 'viem/accounts';
 import { samplePay } from './samples.js';
 import { tapGate, verifiedOnly, onlyAmong, ONLY_NOTE } from './tap-api.js';
@@ -907,6 +908,7 @@ const TOOL_DEFS = {
   web_search: SEARCH_DEF,
   make_image: IMAGE_DEF,
   prepare_transaction: PREPARE_DEF,
+  read_wallet: WALLET_DEF,
   remember: { type: 'function', function: { name: 'remember', description: 'Save one short note about this customer for future runs. Only for things the customer told you themselves.', parameters: { type: 'object', properties: { note: { type: 'string' } }, required: ['note'] } } },
 };
 const bytes = (s) => new TextEncoder().encode(s).length;
@@ -1011,6 +1013,7 @@ export async function work(env, agent, spec, payer, input, run) {
   let reads = 0; // chain reads made so far
   let hiredAny = false; // another agent's answer has been read
   let txs = 0; // transactions prepared for the customer to sign (src/act.js)
+  let wallets = 0; // reads of what the customer holds (src/wallet.js)
   let searches = 0, quotes = 0, sums = 0, pictures = 0, codes = 0; // web searches, market reads, calculations and pictures so far
   const has = (t) => spec.tools.includes(t);
   // Tool calls made by the agent's own code (src/code.js). The sandbox only asks; whether a call is answered is
@@ -1336,6 +1339,14 @@ export async function work(env, agent, spec, payer, input, run) {
             if (!r) content = 'This run does not have the budget left for a picture. Answer without it.';
             else content = 'The picture is made. Its address is https://zerolux.fun/api/images/' + (await keepImage(env, run.id, agent.id, r)) + ' and it is kept for ' + IMAGE_KEEP_DAYS + ' days. Put that address on a line of its own in your answer where the picture belongs: the customer\'s page shows the picture there.';
           } catch { content = 'The picture could not be made or was refused. Answer without it, and say so.'; }
+        }
+      } else if (call.function.name === 'read_wallet' && has('read_wallet')) {
+        // What the customer holds (src/wallet.js). The paying wallet is theirs unless Zero Lux paid for the run (credit, or a tool wallet) or another agent hired it.
+        if (wallets++ >= WALLET_READS) content = 'You have read the wallet as often as this run allows. Answer with what you have.';
+        else {
+          const house = [env.CARD_PAYER_KEY ? cardPayer(env).address : null, env.TOOL_PAYER_KEY ? privateKeyToAccount(env.TOOL_PAYER_KEY).address : null].filter(Boolean).map((a) => a.toLowerCase());
+          const who = !run.sub && typeof payer === 'string' && /^0x[0-9a-fA-F]{40}$/.test(payer) && !house.includes(payer.toLowerCase()) ? payer : null;
+          try { content = await readWallet(env, args, { input, who }); } catch { content = 'The wallet could not be read just now. Say so in your answer.'; }
         }
       } else if (call.function.name === 'prepare_transaction' && has('prepare_transaction')) {
         // A transaction for the customer to sign in their own wallet: Zero Lux builds it and never sends it (src/act.js).
