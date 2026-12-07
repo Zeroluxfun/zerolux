@@ -60,6 +60,6 @@ export class RunRunner extends DurableObject {
     if (cur?.n !== st.n) return;
     await this.ctx.storage.put('run', { n: st.n, at: st.at, id: a.id, began: true, reply }); // the arguments are let go
     await this.ctx.storage.setAlarm(Date.now() + KEEP_MS);
-    let t; await Promise.race([Promise.all(owed), new Promise((r) => { t = setTimeout(r, 30_000); })]); clearTimeout(t); // the sweep bills whatever this misses
+    let t; await Promise.race([Promise.all(owed), new Promise((r) => { t = setTimeout(r, 75_000); })]); clearTimeout(t); // (long enough for an agent's look back and the billing after it) the sweep bills whatever this misses
   }
 }

@@ -184,3 +184,35 @@ test('an agent that learns keeps a lesson from a run and reads it on the next', 
   assert.ok(shown.some((l) => /largest change/.test(l))); // the oldest, kept because the request is about what changed
   assert.ok(last.asked[0].tools.some((t) => t.function.name === 'recall')); // and it can search the rest
 });
+
+test('the customer gets the answer before the agent looks back at the run, and the look back is still on the bill', async () => {
+  const LESSON = 'Open with the single largest change, then list the rest in order of size.';
+  const script = [say('The five changes.'), say('{"ok": true}'), say(JSON.stringify({ lesson: LESSON }))], asked = [], real = globalThis.fetch;
+  // The third call (the look back) is slow: a customer made to wait for it would be seen waiting.
+  globalThis.fetch = async (url, init) => {
+    if (!String(url?.url || url).includes('openrouter')) throw new Error('no chain here');
+    asked.push(JSON.parse(init.body)); const n = asked.length, next = script.shift(); if (next == null) throw new Error('the script ran out');
+    if (n === 3) await new Promise((r) => setTimeout(r, 400));
+    return Response.json(next);
+  };
+  const k = worker();
+  const full = () => k.env.DB.raw.prepare('SELECT status, cost, spent, tokens_in, learned FROM runs WHERE id = ?').get(ID);
+  const lessons = () => k.env.DB.raw.prepare('SELECT text FROM lessons WHERE agent_id = 7').all();
+  try {
+    const t0 = Date.now();
+    const res = await k.w.fetch(new Request('https://run.internal/', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ args: { agent: { id: 7, v: 1, name: 'Filing Reader' }, spec: { ...SPEC, learn: true }, wallet: WALLET, id: ID, payer: PAYER, input: 'Summarise this filing.', opts: {} } }) }));
+    const out = await res.json(), waited = Date.now() - t0;
+    assert.equal(res.status, 200); assert.equal(out.output, 'The five changes.');
+    assert.ok(waited < 350, 'the reply did not wait for the look back (' + waited + ' ms)');
+    const before = full();
+    assert.equal(before.status, 'ran'); assert.equal(lessons().length, 0); assert.equal(before.tokens_in, 1800);
+    await new Promise((r) => setTimeout(r, 700));
+    const after = full();
+    assert.equal(asked.length, 3); assert.match(asked[2].messages[0].content, /looking back at a run/);
+    assert.deepEqual(lessons().map((l) => l.text), [LESSON]);
+    assert.equal(after.learned, 'lesson: kept; skill: not offered (too little work)');
+    assert.equal(after.tokens_in, 2700); // the look back's tokens are on the receipt
+    assert.ok(after.cost > before.cost && after.cost - before.cost === after.spent - before.spent, 'the look back is added to the cost the agent is billed');
+    assert.equal(after.status, 'ran'); // (no chain here to bill it on; the sweep would)
+  } finally { globalThis.fetch = real; }
+});

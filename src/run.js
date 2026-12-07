@@ -88,6 +88,9 @@ const STUCK_MS = 8 * 60_000; // an attempt still "running" after this is dead (l
 export const LONG_RUN_MS = 300_000;
 export const RUN_WAIT_MS = 85_000; // how long one request waits on a run before it is told to come back for it
 export const RUN_STUCK_MS = STUCK_MS;
+// How long after a run finished its look back may still add its cost to the run. The sweep bills (and seals the
+// receipt of) a finished run only once it is a minute old, so the two can never cross.
+export const LOOK_BACK_WINDOW_MS = 45_000;
 const COME_BACK_MS = 15 * 60_000; // how long a paid run waits for its buyer to resend
 // Local testing only (the DEV var is never set on the deployed Worker): a shorter wait, so a test can watch a run lapse.
 // Ignored unless DEV is exactly "1", and never shorter than five seconds.
@@ -705,11 +708,12 @@ export async function attemptHere(env, ctx, agent, spec, wallet, id, payer, inpu
   if (!run) return json({ error: 'This run is being handled. Send the same request again in a few seconds.', again: true }, 409, AGAIN);
 
   let output = null;
+  const later = {}; // work() leaves its look back here, to be made once the customer has the answer
   // Only a payment the wallet holds whole, with its payer on record, can pay another agent (payAgent asks for exactly that).
   const hire = version >= 3 && held === 1 ? { ctx, agent, wallet, runId: id, failSub: !!opts.failSub, crash: !!opts.crashSub, log: [], ...(await hireable(env, agent, run.may_hire).catch(() => ({ allowed: [], list: [] }))) } : null;
   // What the model may spend is the run's budget less the network charge for this wallet version, less the fee on the price
   // where the agent pays one, and less what earlier tries paid other agents.
-  try { output = await work(env, agent, spec, payer, opts.before ? opts.before + input : input, { id, room: run.budget - networkCost(version) - (run.take || 0) - run.spent - run.sub_paid, subAtStart: run.sub_paid, failing: opts.failing, hire, devHire: hire ? opts.devHire : [], pays: version >= 3 && held > 0, deadlineMs: opts.deadlineMs }); } catch {}
+  try { output = await work(env, agent, spec, payer, opts.before ? opts.before + input : input, { id, room: run.budget - networkCost(version) - (run.take || 0) - run.spent - run.sub_paid, subAtStart: run.sub_paid, failing: opts.failing, hire, devHire: hire ? opts.devHire : [], pays: version >= 3 && held > 0, deadlineMs: opts.deadlineMs, later }); } catch {}
   const dev = opts.local && hire?.log.length ? { dev_hires: hire.log } : {};
   // work() keeps the row's `spent` current as it goes, so this is true even if it died.
   const { spent, sub_paid } = await env.DB.prepare('SELECT spent, sub_paid FROM runs WHERE id = ?').bind(id).first();
@@ -745,7 +749,23 @@ export async function attemptHere(env, ctx, agent, spec, wallet, id, payer, inpu
   if (!done.meta.changes) return json({ error: 'This run was picked up by another request. Send the same request again in a few seconds.', again: true }, 409, AGAIN);
   // A test run's answer is read against its test now, so the reply can carry the verdict (src/tests.js). A grading that fails changes nothing about the run.
   if (opts.test) await gradeRun(env, agent, spec, id, opts.test, output).catch(() => {});
-  await settle(4_000); // the customer does not wait on billing for long; the sweep bills whatever this misses
+  if (later.look) {
+    // The answer goes out now. The agent's look back at the run (a lesson, a skill: src/learn.js) is made after it,
+    // and what it cost is added to the run's cost before the run is billed. That can only happen while the receipt
+    // is unsealed and well inside the minute the sweep leaves a finished run alone; a look back that misses it
+    // (the process died, the model was slow) is not charged to the agent, and the sweep bills the run as it stands.
+    const after = (async () => {
+      const r = await later.look().catch(() => null);
+      let c = cost;
+      if (r && (r.cost > 0 || r.tin || r.tout)) {
+        const row = await env.DB.prepare("UPDATE runs SET spent = spent + ?1, cost = MAX(1, MIN(budget - sub_paid, cost + ?1)), tokens_in = tokens_in + ?2, tokens_out = tokens_out + ?3 WHERE id = ?4 AND attempt = ?5 AND status = 'ran' AND receipt_hash IS NULL AND finished_at > ?6 RETURNING cost")
+          .bind(Math.max(0, r.cost), r.tin, r.tout, id, mark, new Date(Date.now() - LOOK_BACK_WINDOW_MS).toISOString()).first().catch(() => null);
+        if (row) c = row.cost;
+      }
+      await bill(env, { id, agent_id: agent.id, wallet, cost: c, v: version }).catch(() => {});
+    })();
+    ctx.waitUntil(after);
+  } else await settle(4_000); // the customer does not wait on billing for long; the sweep bills whatever this misses
   return json({ output, run: id, paid: String(run.paid), tx: run.pay_tx, agent: { id: agent.id, name: agent.name }, ...dev }, 200, receipt(run.pay_tx, payer));
 }
 
@@ -1073,18 +1093,28 @@ export async function work(env, agent, spec, payer, input, run) {
     const full = Math.ceil(((bytes(spec.instructions) + 16_000) / 3 + 700) * rate.in + 2_600 * rate.out), small = Math.ceil(((bytes(spec.instructions) + 9_000) / 3 + 700) * rate.in + 1_200 * rate.out);
     const craft = trace.length >= OWN_MIN_STEPS && left - full >= 0 ? { own, opened: openedOwn } : null, worst = craft ? full : small;
     if (deadline - Date.now() < 30_000 || left - worst < 0) return output;
-    try {
-      await book(worst); used += worst;
-      const r = await reflect(env, { model: MODELS[spec.model].id, spec, asked: att.text, steps: trace, gaps: foundGaps, output, lessons: allLessons, craft }, Math.min(craft ? 30_000 : 20_000, deadline - Date.now() - 8_000));
-      const cu = r.usage, said = Math.ceil(Number(cu.cost) * 1e6), sum = Math.ceil((cu.prompt_tokens || 0) * rate.in + (cu.completion_tokens || 0) * rate.out);
-      const real = Number.isFinite(said) && said > 0 ? Math.max(said, sum) : sum > 0 ? sum : worst;
-      await book(real - worst); used += real - worst;
-      if (cu.prompt_tokens || cu.completion_tokens) await env.DB.prepare("UPDATE runs SET tokens_in = tokens_in + ?, tokens_out = tokens_out + ? WHERE id = ? AND status = 'running'").bind(cu.prompt_tokens || 0, cu.completion_tokens || 0, run.id).run();
-      if (r.lesson) await keepLesson(env, agent.id, run.id, r.lesson);
-      const kept = r.skill ? await keepSkill(env, agent.id, run.id, r.skill, { own, opened: openedOwn, taken: ownerNames }).catch(() => 'not saved') : '';
-      // What came of the look back, kept with the run so an owner (or we) can see why nothing was kept. Reasons only, never the words.
-      await env.DB.prepare('UPDATE runs SET learned = ? WHERE id = ?').bind(('lesson: ' + (r.lesson ? 'kept' : 'none') + '; skill: ' + (!craft ? 'not offered (' + (trace.length < OWN_MIN_STEPS ? 'too little work' : 'budget') + ')' : kept ? kept : r.skill ? 'not kept (same name as one it has, unread)' : r.skillWhy)).slice(0, 200), run.id).run().catch(() => {});
-    } catch {} // a look back that did not come back teaches nothing and costs what was set aside
+    // `late`: the look back is made after the customer has their answer (attemptHere), so nothing goes on the run's
+    // books here; what it cost is handed back and added to the run's cost before the run is billed.
+    const look = async (late) => {
+      let cost = worst, tin = 0, tout = 0;
+      try {
+        if (!late) { await book(worst); used += worst; }
+        const r = await reflect(env, { model: MODELS[spec.model].id, spec, asked: att.text, steps: trace, gaps: foundGaps, output, lessons: allLessons, craft }, Math.min(craft ? 30_000 : 20_000, deadline - Date.now() - 8_000));
+        const cu = r.usage, said = Math.ceil(Number(cu.cost) * 1e6), sum = Math.ceil((cu.prompt_tokens || 0) * rate.in + (cu.completion_tokens || 0) * rate.out);
+        const real = Number.isFinite(said) && said > 0 ? Math.max(said, sum) : sum > 0 ? sum : worst;
+        cost = real; tin = cu.prompt_tokens || 0; tout = cu.completion_tokens || 0;
+        if (!late) {
+          await book(real - worst); used += real - worst;
+          if (tin || tout) await env.DB.prepare("UPDATE runs SET tokens_in = tokens_in + ?, tokens_out = tokens_out + ? WHERE id = ? AND status = 'running'").bind(tin, tout, run.id).run();
+        }
+        if (r.lesson) await keepLesson(env, agent.id, run.id, r.lesson);
+        const kept = r.skill ? await keepSkill(env, agent.id, run.id, r.skill, { own, opened: openedOwn, taken: ownerNames }).catch(() => 'not saved') : '';
+        // What came of the look back, kept with the run so an owner (or we) can see why nothing was kept. Reasons only, never the words.
+        await env.DB.prepare('UPDATE runs SET learned = ? WHERE id = ?').bind(('lesson: ' + (r.lesson ? 'kept' : 'none') + '; skill: ' + (!craft ? 'not offered (' + (trace.length < OWN_MIN_STEPS ? 'too little work' : 'budget') + ')' : kept ? kept : r.skill ? 'not kept (same name as one it has, unread)' : r.skillWhy)).slice(0, 200), run.id).run().catch(() => {});
+      } catch {} // a look back that did not come back teaches nothing and costs what was set aside
+      return { cost, tin, tout };
+    };
+    if (run.later) run.later.look = () => look(true); else await look(false);
     return output;
   };
   // A tool that costs money of its own (a search, a picture). Like a model call, its worst case goes on the run's books
