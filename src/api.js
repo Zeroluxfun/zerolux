@@ -23,6 +23,7 @@ import { tempoConfig } from './tempo.js';
 import { profiles, photoPath } from './profile-api.js';
 import { samplesFor } from './samples.js';
 import { WATCH_COINS } from './tools.js';
+import { WATCH_STOCKS } from './stocks.js';
 import { ratings, latestReviews } from './reviews.js';
 import { verifiedOnly, receiptTap } from './tap-api.js';
 import { takeRateBps, takePart, takeCharged, takeFrom } from './take.js';
@@ -367,7 +368,7 @@ export function config(env) {
     card: cardConfig(env),
     tempo: tempoConfig(env),
     // Standing orders (src/subs.js): the coins a price watch can be set on, how many orders one credit account may run, and how long results are kept.
-    orders: { coins: WATCH_COINS, max: 10, keep_days: 30 },
+    orders: { coins: WATCH_COINS, stocks: WATCH_STOCKS, max: 10, keep_days: 30 },
     jobs: { steps: JOB_STEPS, max: MAX_JOBS, keep_days: JOB_KEEP_DAYS },
     deliver: { webhook: true, telegram: telegramOn(env) },
     // Templates (src/templates.js): ready-made agents to start from, listed at /api/templates.

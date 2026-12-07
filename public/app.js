@@ -868,7 +868,12 @@ async function pageAgent() {
     if ($('#orderbox') && cfg.orders) {
       $('#orderbox').hidden = false;
       $('#or-hour').replaceChildren(...Array.from({ length: 24 }, (_, h) => el('option', { value: String(h), text: 'at ' + new Date(2020, 0, 1, h).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), ...(h === 9 ? { selected: '' } : {}) })));
-      $('#or-coin').replaceChildren(...cfg.orders.coins.map((c) => el('option', { value: c, text: c.toUpperCase() })));
+      const opt = (c) => el('option', { value: c, text: c.toUpperCase() });
+      $('#or-coin').replaceChildren(...(cfg.orders.stocks?.length ? [el('optgroup', { label: 'Stock tokens on Robinhood Chain' }, ...cfg.orders.stocks.map(opt)), el('optgroup', { label: 'Coins' }, ...cfg.orders.coins.map(opt))] : cfg.orders.coins.map(opt)));
+      // An agent that can prepare a transaction (src/act.js) turns a schedule or a price watch into an order: each time it fires, the trade arrives ready to sign.
+      const acts = A.tools.includes('prepare_transaction');
+      if (acts) $('#or-note').replaceChildren('Each time it fires, this agent prepares the trade in the box above and sends it to you ready to sign. Nothing moves until you sign it in your own wallet. Each run costs this agent\'s price from your credit; results go to ', el('a', { href: '/inbox', text: 'your inbox' }), '.');
+      $('#or-unit').addEventListener('change', () => { $('#or-price').placeholder = $('#or-unit').value === 'pct' ? 'Percent, such as 5' : 'Price in US dollars'; });
       const shape = () => { const v = $('#or-every').value; $('#or-dow').hidden = v !== 'week'; $('#or-hour').hidden = v === 'hour' || v === 'watch'; $('#or-watch').hidden = v !== 'watch'; if ($('#or-changes-row')) $('#or-changes-row').style.display = v === 'watch' ? 'none' : 'flex'; $('#or-go').textContent = v === 'watch' ? 'Start watching' : 'Start'; };
       $('#or-every').addEventListener('change', shape); shape();
       $('#or-go').addEventListener('click', async () => {
@@ -878,12 +883,13 @@ async function pageAgent() {
         // The time is chosen in the visitor's own clock and sent as the matching hour (and weekday) in UTC.
         const t = new Date(); t.setHours(Number($('#or-hour').value), 0, 0, 0);
         if (every === 'week') { const want = Number($('#or-dow').value); for (let i = 0; i < 7 && t.getDay() !== want; i++) t.setDate(t.getDate() + 1); }
-        const want = { agent: A.id, input, every, hour: t.getUTCHours(), dow: t.getUTCDay(), ...(every === 'watch' ? { watch: { coin: $('#or-coin').value, when: $('#or-when').value, price: Number($('#or-price').value) } } : {}), ...($('#or-hook').value.trim() ? { webhook: $('#or-hook').value.trim() } : {}), ...($('#or-changes')?.checked && every !== 'watch' ? { changes: true } : {}) };
+        const want = { agent: A.id, input, every, hour: t.getUTCHours(), dow: t.getUTCDay(), ...(every === 'watch' ? { watch: { coin: $('#or-coin').value, when: $('#or-when').value, [$('#or-unit').value === 'pct' ? 'pct' : 'price']: Number($('#or-price').value) } } : {}), ...($('#or-hook').value.trim() ? { webhook: $('#or-hook').value.trim() } : {}), ...($('#or-changes')?.checked && every !== 'watch' ? { changes: true } : {}) };
         b.disabled = true; say('');
         const r = await api('/api/subs', want, { 'x-credits': code() });
         b.disabled = false;
         if (!r.ok) { say(r.data.error || 'That did not go through. Try again.'); return; }
-        say(every === 'watch' ? 'Watching. When the price crosses your line, this agent runs and the result goes to your inbox.' : 'Started. The first run is on its way; results go to your inbox.', 'ok');
+        const line = r.data.sub?.watch ? ' Your line is $' + r.data.sub.watch.price.toLocaleString('en-US') + '.' : '';
+        say(every === 'watch' ? (acts ? 'Watching.' + line + ' When the price crosses it, this agent prepares the trade and sends it to you ready to sign.' : 'Watching.' + line + ' When the price crosses it, this agent runs and the result goes to your inbox.') : acts ? 'Started. The first one is on its way, ready to sign in your inbox.' : 'Started. The first run is on its way; results go to your inbox.', 'ok');
         $('#or-note').replaceChildren(el('a', { href: '/inbox', text: 'Open your inbox' }));
       });
     }
@@ -1256,7 +1262,7 @@ async function pageInbox() {
   const clock = (iso) => new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   const when = (s) => {
     if (s.every === 'hour') return 'Every hour';
-    if (s.every === 'watch') return `When ${s.watch.coin.toUpperCase()} goes ${s.watch.when} $${s.watch.price.toLocaleString('en-US')}`;
+    if (s.every === 'watch') return `When ${s.watch.coin.toUpperCase()} goes ${s.watch.when} $${s.watch.price.toLocaleString('en-US')}` + (s.watch.pct ? ` (${s.watch.pct}% ${s.watch.when === 'above' ? 'up' : 'down'} from $${s.watch.from.toLocaleString('en-US')})` : '');
     const t = new Date(); t.setUTCHours(s.hour, 0, 0, 0); for (let i = 0; s.every === 'week' && i < 7 && t.getUTCDay() !== s.dow; i++) t.setUTCDate(t.getUTCDate() + 1);
     return (s.every === 'week' ? 'Every ' + DAYS[t.getDay()] : 'Every day') + ' at ' + t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   };
@@ -1287,6 +1293,8 @@ async function pageInbox() {
       el('div', { class: 'row', style: 'gap:10px' }, el('a', { href: '/a/' + d.agent_id }, el('b', { text: d.agent })), el('span', { class: 'note', text: clock(d.at) }), d.quiet ? el('span', { class: 'tv old', text: 'No change' }) : null, d.status === 'done' ? el('span', { class: 'note', text: 'Paid ' + usd(d.paid) }) : el('span', { class: 'chip', text: 'Did not run' }), d.run && d.status === 'done' ? el('a', { class: 'note', href: '/r/' + d.run, target: '_blank', rel: 'noopener', text: 'Receipt' }) : null),
       d.note ? el('p', { class: 'note', text: d.note }) : null,
       d.status === 'done' ? el('div', { class: 'out' }, ...(await answer(d.output || ''))) : el('p', { class: 'note', text: d.error || 'This run did not deliver.' }),
+      // An order that acted: the transaction its agent prepared, one press from here (only ever our own /t/ page).
+      ...(d.status === 'done' && /https:\/\/zerolux\.fun\/t\/[0-9a-f]{32}(?![0-9a-f])/.test(d.output || '') ? [el('div', { class: 'row', style: 'margin-top:10px' }, el('a', { class: 'pill sm', href: '/t/' + d.output.match(/https:\/\/zerolux\.fun\/t\/([0-9a-f]{32})(?![0-9a-f])/)[1], text: 'Review and sign' }))] : []),
       d.status === 'done' ? el('div', {}, ...(await rate({ run: d.run, review: d.review }))) : null)))));
   }
   // Where results are sent as they arrive: a Discord or Slack webhook, Telegram.

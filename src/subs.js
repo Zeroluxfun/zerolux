@@ -7,7 +7,8 @@
 // the customer's inbox (/inbox) for 30 days and sent to wherever they asked (src/deliver.js): a Discord or Slack webhook, Telegram.
 //
 //   POST /api/subs       x-credits, {"agent", "input", "every": "hour"|"day"|"week"|"watch", "hour"?, "dow"?,
-//                                    "watch"?: {"coin", "when": "above"|"below", "price"}, "webhook"?}
+//                                    "watch"?: {"coin", "when": "above"|"below", "price" | "pct"}, "webhook"?}
+//                        (coin: a large coin or a stock token on Robinhood Chain; pct: a move from the price now)
 //   GET  /api/subs       x-credits                       -> the account's standing orders and their latest results
 //   POST /api/subs/:id   x-credits, {"action": "pause"|"resume"|"cancel"|"now"}   (now: run a check at once)
 //
@@ -23,6 +24,7 @@ import { coinPrices, WATCH_COINS } from './tools.js';
 import { keepFiles } from './files.js';
 import { deliver } from './deliver.js';
 import { watchInput, readWatch } from './watch.js';
+import { stockPrices, WATCH_STOCKS } from './stocks.js';
 
 const MAX_ORDERS = 10; // standing orders one credit account may have switched on
 const PER_TICK = 4; // runs started by one tick of the timer
@@ -48,10 +50,23 @@ export function nextAt(s, from = Date.now()) {
   for (let i = 0; i < 9; i++) { if (d.getTime() > from && (s.every !== 'week' || d.getUTCDay() === Number(s.dow))) break; d.setUTCDate(d.getUTCDate() + 1); }
   return d.toISOString();
 }
-const cleanWatch = (w) => {
-  const coin = String(w?.coin || '').toLowerCase(), when = w?.when === 'below' ? 'below' : w?.when === 'above' ? 'above' : null, price = Number(w?.price);
-  return WATCH_COINS.includes(coin) && when && Number.isFinite(price) && price > 0 && price < 1e9 ? { coin, when, price: Number(price.toPrecision(8)) } : null;
+// What a watch can be set on: the large coins (a public price feed), and the stock tokens Zero Lux knows on Robinhood
+// Chain (each one's deepest Uniswap pool against USDG, read from the chain: src/stocks.js).
+const isStock = (coin) => WATCH_STOCKS.includes(coin);
+export async function pricesOf(env, coins) {
+  const [a, b] = await Promise.all([coinPrices(coins.filter((c) => !isStock(c))).catch(() => ({})), stockPrices(env, coins.filter(isStock)).catch(() => ({}))]);
+  return { ...a, ...b };
+}
+// A watch's line, as kept: {coin, when, price}, or {coin, when, pct} still to be turned into a price (a move of that
+// many percent from the price when the watch is set up). null when it is neither.
+export const cleanWatch = (w) => {
+  const coin = String(w?.coin || '').toLowerCase(), when = w?.when === 'below' ? 'below' : w?.when === 'above' ? 'above' : null, price = Number(w?.price), pct = Number(w?.pct);
+  if (!(WATCH_COINS.includes(coin) || isStock(coin)) || !when) return null;
+  if (w?.pct != null) return Number.isFinite(pct) && pct >= 0.5 && pct <= 90 ? { coin, when, pct: Number(pct.toFixed(2)) } : null;
+  return Number.isFinite(price) && price > 0 && price < 1e9 ? { coin, when, price: Number(price.toPrecision(8)) } : null;
 };
+// The address of a transaction an agent prepared for its customer to sign (src/act.js), when an answer carries one.
+export const signLink = (text) => String(text || '').match(/https:\/\/zerolux\.fun\/t\/[0-9a-f]{32}(?![0-9a-f])/)?.[0] || null;
 const view = (s) => ({
   id: s.id, agent_id: s.agent_id, agent: s.agent_name ?? null, input: s.input, every: s.every, hour: s.hour, dow: s.dow, watch: s.watch ? JSON.parse(s.watch) : null,
   // A watch for changes (src/watch.js): it keeps notes between checks and reports only what is new. `seen` is its notes from the last check.
@@ -68,9 +83,16 @@ export async function createSub(request, env) {
   const input = String(body.input ?? '').trim().slice(0, 4000), every = String(body.every || '');
   if (!input) return json({ error: 'Write what the agent should work on each time.' }, 400);
   if (!EVERY.includes(every)) return json({ error: 'Choose how often: hour, day, week or watch.' }, 400);
-  const hour = Number(body.hour ?? 0), dow = Number(body.dow ?? 0), watch = every === 'watch' ? cleanWatch(body.watch) : null;
+  const hour = Number(body.hour ?? 0), dow = Number(body.dow ?? 0);
+  let watch = every === 'watch' ? cleanWatch(body.watch) : null;
   if (!Number.isInteger(hour) || hour < 0 || hour > 23 || !Number.isInteger(dow) || dow < 0 || dow > 6) return json({ error: 'That time is not valid.' }, 400);
-  if (every === 'watch' && !watch) return json({ error: 'A price watch needs a coin from the list, "above" or "below", and a price.' }, 400);
+  if (every === 'watch' && !watch) return json({ error: 'A price watch needs a coin or stock token from the list, "above" or "below", and a price in US dollars or "pct" (a move of 0.5 to 90 percent from the price now).' }, 400);
+  if (watch?.pct != null) {
+    // A move from here: the line is drawn now, from the price now, and kept as a price like any other.
+    const p = (await pricesOf(env, [watch.coin]))[watch.coin];
+    if (!(p > 0)) return json({ error: 'There is no price for ' + watch.coin.toUpperCase() + ' right now, so the line cannot be drawn. Try again in a moment, or give a price.' }, 503);
+    watch = { coin: watch.coin, when: watch.when, price: Number((p * (1 + (watch.when === 'above' ? 1 : -1) * watch.pct / 100)).toPrecision(8)), pct: watch.pct, from: Number(p.toPrecision(8)) };
+  }
   const changes = body.changes === true && every !== 'watch'; // a price watch already fires only on its line
   let webhook = null;
   if (body.webhook) { const u = safeUrl(String(body.webhook).trim().slice(0, 300)); if (!u) return json({ error: 'The webhook has to be a public https address.' }, 400); webhook = u.href; }
@@ -95,7 +117,7 @@ export async function listSubs(request, env) {
   const subs = (await env.DB.prepare("SELECT s.*, a.name AS agent_name FROM subs s JOIN agents a ON a.id = s.agent_id WHERE s.account = ? AND s.status != 'ended' ORDER BY s.created_at DESC LIMIT 40").bind(account).all()).results;
   const got = (await env.DB.prepare("SELECT d.id, d.sub_id, d.agent_id, a.name AS agent, d.run_id, d.status, d.output, d.paid, d.error, d.note, d.review, d.quiet, d.created_at, d.finished_at, (SELECT 1 FROM reviews v WHERE v.run_id = d.run_id) AS reviewed FROM deliveries d JOIN agents a ON a.id = d.agent_id WHERE d.account = ? AND d.status != 'pending' ORDER BY d.created_at DESC LIMIT 30").bind(account).all()).results;
   return json({
-    subs: subs.map(view), watch_coins: WATCH_COINS, keep_days: KEEP_DAYS,
+    subs: subs.map(view), watch_coins: WATCH_COINS, watch_stocks: WATCH_STOCKS, keep_days: KEEP_DAYS,
     results: got.map((d) => ({ id: d.id, sub: d.sub_id, agent_id: d.agent_id, agent: d.agent, run: d.run_id, status: d.status, quiet: !!d.quiet, output: d.output, paid: d.paid == null ? null : String(d.paid), error: d.error, note: d.note, review: d.review && !d.reviewed ? { token: d.review } : null, at: d.finished_at || d.created_at })),
   });
 }
@@ -192,7 +214,9 @@ async function attempt(env, ctx, id) {
     await env.DB.prepare('UPDATE subs SET runs = runs + 1, fails = 0, last_at = ? WHERE id = ?').bind(now(), d.sub_id).run();
     if (w) await env.DB.prepare('UPDATE subs SET notebook = ?, noted_at = ? WHERE id = ?').bind(w.notes || null, now(), d.sub_id).run();
     if (quiet) return;
-    const sent = await deliver(env, d.account, { title: agent.name + (d.note ? ' · ' + d.note : ''), body: out.output, link: 'https://zerolux.fun/inbox' }, d.webhook);
+    // An answer that carries a transaction to sign is delivered with that as its link: one tap from the message to the page that signs it.
+    const sign = signLink(out.output);
+    const sent = await deliver(env, d.account, { title: agent.name + (sign ? ' · ready to sign' : '') + (d.note ? ' · ' + d.note : ''), body: out.output, link: sign || 'https://zerolux.fun/inbox' }, d.webhook);
     if (sent.webhook || sent.telegram) await env.DB.prepare('UPDATE deliveries SET sent = 1 WHERE id = ?').bind(id).run();
     return;
   }
@@ -214,13 +238,13 @@ export async function subsTick(env, ctx) {
   // Price watches. One fires when its price is on the far side of its line, then waits for the price to come back before it can fire again.
   const watches = (await env.DB.prepare("SELECT * FROM subs WHERE status = 'on' AND every = 'watch' LIMIT 300").all()).results;
   if (watches.length) {
-    const prices = await coinPrices(watches.map((s) => JSON.parse(s.watch).coin)).catch(() => ({}));
+    const prices = await pricesOf(env, watches.map((s) => JSON.parse(s.watch).coin)).catch(() => ({}));
     for (const s of watches) {
       const w = JSON.parse(s.watch), p = prices[w.coin]; if (p == null) continue;
       const hit = w.when === 'above' ? p >= w.price : p <= w.price;
       if (hit && s.armed && due.length < PER_TICK) {
         const moved = await env.DB.prepare('UPDATE subs SET armed = 0 WHERE id = ? AND armed = 1').bind(s.id).run();
-        if (moved.meta.changes) due.push(await open(env, s, t.slice(0, 16), `Price watch: ${w.coin.toUpperCase()} is ${w.when} ${w.price} US dollars. It is ${Number(p.toPrecision(6))} now.`));
+        if (moved.meta.changes) due.push(await open(env, s, t.slice(0, 16), `Price watch: ${w.coin.toUpperCase()} is ${w.when} ${w.price} US dollars. It is ${Number(p.toPrecision(6))} now${isStock(w.coin) ? ', in its deepest Uniswap pool against USDG on Robinhood Chain' : ''}.`));
       } else if (!hit && !s.armed) await env.DB.prepare('UPDATE subs SET armed = 1 WHERE id = ?').bind(s.id).run();
     }
   }

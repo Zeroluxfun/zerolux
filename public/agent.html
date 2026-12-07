@@ -96,9 +96,10 @@
                 <select id="or-hour" aria-label="Time of day"></select>
               </div>
               <div class="row" id="or-watch" hidden>
-                <select id="or-coin" aria-label="Coin"></select>
+                <select id="or-coin" aria-label="Stock token or coin"></select>
                 <select id="or-when" aria-label="Direction"><option value="above">goes above</option><option value="below">goes below</option></select>
-                <input id="or-price" type="number" min="0" step="any" placeholder="Price in US dollars" aria-label="Price in US dollars" style="flex:1">
+                <select id="or-unit" aria-label="How the line is set"><option value="usd">this price ($)</option><option value="pct">today's price by (%)</option></select>
+                <input id="or-price" type="number" min="0" step="any" placeholder="Price in US dollars" aria-label="Price in US dollars, or percent" style="flex:1">
               </div>
               <input id="or-hook" type="url" maxlength="300" placeholder="Optional: a Discord or Slack webhook to post each result to" aria-label="A webhook to post each result to" spellcheck="false" autocomplete="off">
               <label id="or-changes-row" class="note" style="display:flex;gap:10px;align-items:flex-start;margin-top:8px"><input type="checkbox" id="or-changes" style="width:auto;margin-top:5px;flex:none"><span>Only tell me when something changes. The agent keeps notes between checks and stays quiet when nothing is new. Every check is still a paid run; quiet ones are kept in your inbox.</span></label>

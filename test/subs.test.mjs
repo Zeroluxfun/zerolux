@@ -58,3 +58,65 @@ test('a check now is refused while one is under way, for a paused order, for a p
   r = await now(); assert.equal(r.status, 429);
   assert.equal((await out(changeSub(req('/api/subs/' + s.id, { action: 'now' }, 'd'.repeat(64)), env, s.id, null))).status, 404); // another credit code cannot run it
 });
+
+// ---- orders that act: watches on stock tokens, a line drawn as a move from today's price, and the link to sign ----
+const { cleanWatch, signLink, pricesOf } = await import('../src/subs.js');
+const { priceFromSqrt, WATCH_STOCKS } = await import('../src/stocks.js');
+const { KNOWN } = await import('../src/act.js');
+const { USDG } = await import('../src/chain.js');
+
+test('a stock token is priced from its pool whichever side of the pool it sits on', () => {
+  // A token worth 363.65 USDG, 18 decimals against 6: the pool keeps the square root of (second token per first), times 2^96.
+  const sqrt = (ratio) => BigInt(Math.round(Math.sqrt(ratio) * 2 ** 48)) * 2n ** 48n;
+  const low = '0x' + '1'.repeat(40), high = '0x' + 'f'.repeat(40); // below and above USDG's address
+  assert.ok(BigInt(low) < BigInt(USDG) && BigInt(high) > BigInt(USDG));
+  assert.ok(Math.abs(priceFromSqrt(sqrt(363.65e-12), low, 18) - 363.65) < 0.01); // token first: USDG units per token unit
+  assert.ok(Math.abs(priceFromSqrt(sqrt(1 / 363.65e-12), high, 18) - 363.65) < 0.01); // USDG first: token units per USDG unit
+  assert.equal(priceFromSqrt(0n, low, 18), null);
+  assert.ok(WATCH_STOCKS.includes('tsla') && !WATCH_STOCKS.includes('usdg') && !WATCH_STOCKS.includes('weth'));
+  assert.equal(WATCH_STOCKS.length, Object.keys(KNOWN).length - 2);
+});
+
+test('a watch takes a coin or a stock token, at a price or as a move from the price now', async () => {
+  assert.deepEqual(cleanWatch({ coin: 'TSLA', when: 'below', price: 350 }), { coin: 'tsla', when: 'below', price: 350 });
+  assert.deepEqual(cleanWatch({ coin: 'btc', when: 'above', price: 100000 }), { coin: 'btc', when: 'above', price: 100000 });
+  assert.deepEqual(cleanWatch({ coin: 'nvda', when: 'below', pct: 5 }), { coin: 'nvda', when: 'below', pct: 5 });
+  for (const bad of [{ coin: 'usdg', when: 'below', price: 1 }, { coin: 'tsla', when: 'sideways', price: 1 }, { coin: 'tsla', when: 'below', pct: 0.1 }, { coin: 'tsla', when: 'below', pct: 95 }, { coin: 'tsla', when: 'below' }, { coin: 'nope', when: 'below', price: 1 }]) assert.equal(cleanWatch(bad), null);
+  // A move from here is turned into a price when the watch is made, from the stock token's price on the chain.
+  const env = { ...setup(), STOCK_PRICES: async (want) => Object.fromEntries(want.map((s) => [s, 400])) };
+  assert.deepEqual(await pricesOf(env, ['tsla']), { tsla: 400 });
+  const dip = await out(createSub(req('/api/subs', { agent: 10, input: 'Buy 50 USDG of TSLA.', every: 'watch', watch: { coin: 'tsla', when: 'below', pct: 5 } }), env));
+  assert.equal(dip.ok, true); assert.deepEqual(dip.sub.watch, { coin: 'tsla', when: 'below', price: 380, pct: 5, from: 400 });
+  const up = await out(createSub(req('/api/subs', { agent: 10, input: 'Sell 1 TSLA for USDG.', every: 'watch', watch: { coin: 'tsla', when: 'above', pct: 10 } }), env));
+  assert.equal(up.sub.watch.price, 440);
+  assert.equal(env.DB.raw.prepare("SELECT armed FROM subs WHERE id = ?").get(dip.sub.id).armed, 0); // it waits to see the price on the near side of its line first
+  // No price, no line: the watch is not made.
+  const dark = await out(createSub(req('/api/subs', { agent: 10, input: 'Buy 50 USDG of TSLA.', every: 'watch', watch: { coin: 'tsla', when: 'below', pct: 5 } }), { ...env, STOCK_PRICES: async () => ({}) }));
+  assert.equal(dark.status, 503); assert.match(dark.error, /no price for TSLA/);
+  const none = await out(createSub(req('/api/subs', { agent: 10, input: 'x', every: 'watch', watch: { coin: 'doesnotexist', when: 'below', price: 5 } }), env));
+  assert.equal(none.status, 400);
+});
+
+test('an answer that carries a transaction to sign is delivered with that link', () => {
+  const id = 'ab12'.repeat(8);
+  assert.equal(signLink('TSLA is 349.10. Your buy is ready to sign:\nhttps://zerolux.fun/t/' + id + '\nNothing moves until you sign.'), 'https://zerolux.fun/t/' + id);
+  assert.equal(signLink('Nothing to sign today.'), null);
+  assert.equal(signLink('https://zerolux.fun.evil.example/t/' + id), null); // only our own page
+  assert.equal(signLink('https://zerolux.fun/t/' + id + 'ff'), null); // and only a whole id
+});
+
+test('a stock token watch fires once when the chain price crosses its line, and again only after it has gone back', async () => {
+  const { subsTick } = await import('../src/subs.js');
+  let price = 400;
+  const env = { ...setup(), STOCK_PRICES: async (want) => Object.fromEntries(want.map((s) => [s, price])) };
+  const s = (await out(createSub(req('/api/subs', { agent: 10, input: 'Buy 50 USDG of TSLA.', every: 'watch', watch: { coin: 'tsla', when: 'below', pct: 5 } }), env))).sub;
+  // The credit is spent, so a firing stops at payment: the run path is never reached here.
+  env.DB.raw.prepare("INSERT INTO credit_events (id, account, kind, amount, state, created_at) VALUES ('spent2', ?, 'spend', -1000000, 'closed', '2026-12-02T00:00:00Z')").run(ACCOUNT);
+  const fired = () => env.DB.raw.prepare('SELECT note FROM deliveries WHERE sub_id = ?').all(s.id);
+  await subsTick(env, null); assert.equal(fired().length, 0); // 400: above the line, and now it is armed
+  assert.equal(env.DB.raw.prepare('SELECT armed FROM subs WHERE id = ?').get(s.id).armed, 1);
+  price = 379; await subsTick(env, null);
+  assert.equal(fired().length, 1);
+  assert.match(fired()[0].note, /^Price watch: TSLA is below 380 US dollars\. It is 379 now, in its deepest Uniswap pool against USDG on Robinhood Chain\.$/);
+  price = 370; await subsTick(env, null); assert.equal(fired().length, 1); // still below: it does not fire twice
+});
