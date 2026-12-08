@@ -16,6 +16,7 @@
 import { json, allow, clientKey, readJson } from './line.js';
 import { sha, isAccount } from './credits.js';
 import { safeUrl } from './run.js';
+import { filesIn, readFile } from './outfile.js';
 
 const LINK_MINUTES = 30; // how long a Telegram link stays good
 const now = () => new Date().toISOString();
@@ -32,6 +33,18 @@ export async function tg(env, method, body = {}) {
   const res = await fetch(`${(dev(env) && env.TELEGRAM_API) || 'https://api.telegram.org'}/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) }).catch(() => null);
   const out = res ? await res.json().catch(() => null) : null;
   return out?.ok ? out.result : null;
+}
+// Send the files an answer names (the make_file tool) into a chat as documents, at most three. Answers how many went.
+export async function tgFiles(env, chat, text) {
+  let sent = 0;
+  for (const f of filesIn(text).slice(0, 3)) {
+    const file = await readFile(env, f.id); if (!file) continue;
+    const form = new FormData(); form.set('chat_id', String(chat)); form.set('document', new Blob([file.bytes], { type: file.type.split(';')[0] }), file.name);
+    const res = await fetch(`${(dev(env) && env.TELEGRAM_API) || 'https://api.telegram.org'}/bot${env.TELEGRAM_BOT_TOKEN}/sendDocument`, { method: 'POST', body: form, signal: AbortSignal.timeout(20_000) }).catch(() => null);
+    const out = res ? await res.json().catch(() => null) : null;
+    if (out?.ok) sent++;
+  }
+  return sent;
 }
 // A file somebody sent the bot, as bytes, or null when it cannot be had or is over `max` bytes.
 export async function tgFile(env, fileId, max) {
@@ -109,6 +122,7 @@ export async function deliver(env, account, msg, own = null) {
       sent.webhook = !!res?.ok;
     }
     if (r?.tg_chat && telegramOn(env)) sent.telegram = !!(await tg(env, 'sendMessage', { chat_id: r.tg_chat, text: `${cut(msg.title, 120)}\n\n${cut(msg.body, 3600)}\n\n${msg.link}`, disable_web_page_preview: true }));
+    if (sent.telegram) await tgFiles(env, r.tg_chat, msg.body).catch(() => 0); // files the answer hands over follow it into the chat
   } catch (e) { console.error('delivery failed', e?.name, String(e?.message || '').slice(0, 200)); }
   return sent;
 }

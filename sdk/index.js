@@ -318,25 +318,28 @@ export function createClient({ signer, policy = {}, origin = ORIGIN, onPayment, 
 // An agent's answer as page content, for a browser. Agents write in light Markdown; this draws the common parts of it
 // (bold, italics, code, headings, lists, links) as real elements and leaves everything else as the text it was.
 // Nothing is ever parsed as HTML: every piece is a text node or an element made here, links are http(s) only, and the
-// only pictures shown are ones the agent made (an address under /api/images/ on Zero Lux, rebuilt from its id).
+// only pictures shown are ones the agent made (an address under /api/images/ on Zero Lux, rebuilt from its id). A file
+// the agent made (an address under /api/out/) is drawn as a download.
 // Returns a list of nodes: element.replaceChildren(...answerNodes(output)).
 // File types an answer can hand over: the word after the opening fence of a code block, the extension and the type it is saved as.
 // Data and documents only: nothing that runs when it is opened (a web page, a script).
 const FILES = { csv: ['csv', 'text/csv'], tsv: ['tsv', 'text/tab-separated-values'], json: ['json', 'application/json'], md: ['md', 'text/markdown'], markdown: ['md', 'text/markdown'], txt: ['txt', 'text/plain'], text: ['txt', 'text/plain'], xml: ['xml', 'text/plain'], yaml: ['yaml', 'text/plain'], yml: ['yaml', 'text/plain'], sql: ['sql', 'text/plain'] };
 export function answerNodes(text, { origin = ORIGIN, doc = globalThis.document } = {}) {
   const h = (tag, attrs = {}, kids = []) => { const n = doc.createElement(tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); for (const kid of kids) n.append(kid); return n; };
-  const INLINE = /https:\/\/zerolux\.fun\/api\/images\/([0-9a-f]{32})|`([^`\n]+)`|\*\*(\S(?:[^\n]*?\S)?)\*\*|\[([^\]\n]{1,300})\]\((https?:\/\/[^\s)]{1,1000})\)|(https?:\/\/[^\s<>"'`]*[^\s<>"'`.,;:!?)\]}*])|(?<![\w*])\*(\S(?:[^*\n]*?\S)?)\*(?![\w*])/g;
+  const INLINE = /https:\/\/zerolux\.fun\/api\/out\/([0-9a-f]{32})\/([A-Za-z0-9._-]{1,90}?\.(?:pdf|docx|xlsx|csv|md|txt))|https:\/\/zerolux\.fun\/api\/images\/([0-9a-f]{32})|`([^`\n]+)`|\*\*(\S(?:[^\n]*?\S)?)\*\*|\[([^\]\n]{1,300})\]\((https?:\/\/[^\s)]{1,1000})\)|(https?:\/\/[^\s<>"'`]*[^\s<>"'`.,;:!?)\]}*])|(?<![\w*])\*(\S(?:[^*\n]*?\S)?)\*(?![\w*])/g;
   const link = (href, kids) => h('a', { href, target: '_blank', rel: 'noopener nofollow' }, kids);
   const inline = (s, depth = 0) => {
     const out = []; let at = 0;
     for (const m of s.matchAll(INLINE)) {
       if (m.index > at) out.push(s.slice(at, m.index));
-      if (m[1]) { const src = origin + '/api/images/' + m[1]; out.push(h('a', { class: 'pic', href: src, target: '_blank', rel: 'noopener' }, [h('img', { src, alt: 'Picture made by this agent', loading: 'lazy' })])); }
-      else if (m[2] != null) out.push(h('code', {}, [m[2]]));
-      else if (m[3] != null) out.push(h('strong', {}, depth < 3 ? inline(m[3], depth + 1) : [m[3]]));
-      else if (m[4] != null) out.push(link(m[5], [m[4]]));
-      else if (m[6] != null) out.push(link(m[6], [m[6]]));
-      else out.push(h('em', {}, depth < 3 ? inline(m[7], depth + 1) : [m[7]]));
+      // A file the agent made (the make_file tool): a download, at its address on Zero Lux rebuilt from its id and name.
+      if (m[1]) out.push(h('a', { class: 'file', href: origin + '/api/out/' + m[1] + '/' + m[2], download: m[2], rel: 'noopener' }, [h('b', {}, [m[2]]), h('span', {}, ['Download'])]));
+      else if (m[3]) { const src = origin + '/api/images/' + m[3]; out.push(h('a', { class: 'pic', href: src, target: '_blank', rel: 'noopener' }, [h('img', { src, alt: 'Picture made by this agent', loading: 'lazy' })])); }
+      else if (m[4] != null) out.push(h('code', {}, [m[4]]));
+      else if (m[5] != null) out.push(h('strong', {}, depth < 3 ? inline(m[5], depth + 1) : [m[5]]));
+      else if (m[6] != null) out.push(link(m[7], [m[6]]));
+      else if (m[8] != null) out.push(link(m[8], [m[8]]));
+      else out.push(h('em', {}, depth < 3 ? inline(m[9], depth + 1) : [m[9]]));
       at = m.index + m[0].length;
     }
     if (at < s.length) out.push(s.slice(at));

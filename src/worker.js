@@ -5,6 +5,7 @@ import { listAgents, findAgent, getAgent, getRun, card, config, ownerBoard , pro
 import { mcp } from './mcp.js';
 import { feature } from './feature.js';
 import { getImage } from './tools.js';
+import { getFile } from './outfile.js';
 import { setProfile, getPhoto, dropProfile } from './profile-api.js';
 import { balance, checkout, confirm, webhook, afterCard, settleCard, cardStatus, floatAlert } from './credits.js';
 import { tempoTopup } from './tempo.js';
@@ -85,7 +86,7 @@ async function routeProduct(request, env, ctx, url) {
   const m = p.match(/^\/a\/(\d{1,9})(\/run)?$/);
   const rvw = p.match(/^\/api\/runs\/(0x[0-9a-f]{64})\/review$/);
   const shopPage = p.match(/^\/s\/([a-z0-9-]{3,30}|0x[0-9a-f]{40})$/);
-  const isProduct = p.startsWith('/api/tx/') || p.startsWith('/api/limit-orders') || /^\/t\/[0-9a-f]{32}$/.test(p) || p === '/api/line' || p === '/api/templates' || p === '/api/drafts' || p.startsWith('/api/shelf') || p.startsWith('/api/shops') || shopPage || p === '/shop' || p === '/shop.html' || p.startsWith('/api/agents') || p.startsWith('/api/runs/') || p === '/api/config' || p === '/api/status' || p.startsWith('/api/credits') || p.startsWith('/api/subs') || p.startsWith('/api/jobs') || p.startsWith('/api/files') || p === '/api/deliver' || p === '/api/telegram/hook' || p === '/api/stripe/webhook' || p.startsWith('/api/lock/') || p.startsWith('/api/owners/') || p.startsWith('/api/proofs') || p.startsWith('/api/guards') || /^\/r\/0x[0-9a-fA-F]{64}$/.test(p) || p === '/run' || p === '/run.html' || p === '/guard' || p === '/guard.html' || /^\/guard\/0x[0-9a-fA-F]{40}$/.test(p) || p === '/guardlib.js' || p === '/guard.js' || p === '/api/verify' || /^\/p\/0x[0-9a-fA-F]{64}$/.test(p) || p === '/proof' || p === '/proof.html' || p === '/verify.html' || p.startsWith('/card/') || p === '/mcp' || p === '/skill.md' || p in PAGES || m || ['/create.html', '/floor.html', '/agent.html', '/connect.html', '/docs.html', '/roadmap.html', '/security.html', '/factory.html', '/lock.html', '/pay.html', '/dashboard.html', '/inbox.html', '/job.html', '/tools.html', '/status.html', '/orders.html', '/pay.js', '/factory.js', '/vendor/three.module.min.js', '/agent', '/app.js', '/app.css'].includes(p);
+  const isProduct = p.startsWith('/api/images/') || p.startsWith('/api/out/') || p.startsWith('/api/tx/') || p.startsWith('/api/limit-orders') || /^\/t\/[0-9a-f]{32}$/.test(p) || p === '/api/line' || p === '/api/templates' || p === '/api/drafts' || p.startsWith('/api/shelf') || p.startsWith('/api/shops') || shopPage || p === '/shop' || p === '/shop.html' || p.startsWith('/api/agents') || p.startsWith('/api/runs/') || p === '/api/config' || p === '/api/status' || p.startsWith('/api/credits') || p.startsWith('/api/subs') || p.startsWith('/api/jobs') || p.startsWith('/api/files') || p === '/api/deliver' || p === '/api/telegram/hook' || p === '/api/stripe/webhook' || p.startsWith('/api/lock/') || p.startsWith('/api/owners/') || p.startsWith('/api/proofs') || p.startsWith('/api/guards') || /^\/r\/0x[0-9a-fA-F]{64}$/.test(p) || p === '/run' || p === '/run.html' || p === '/guard' || p === '/guard.html' || /^\/guard\/0x[0-9a-fA-F]{40}$/.test(p) || p === '/guardlib.js' || p === '/guard.js' || p === '/api/verify' || /^\/p\/0x[0-9a-fA-F]{64}$/.test(p) || p === '/proof' || p === '/proof.html' || p === '/verify.html' || p.startsWith('/card/') || p === '/mcp' || p === '/skill.md' || p in PAGES || m || ['/create.html', '/floor.html', '/agent.html', '/connect.html', '/docs.html', '/roadmap.html', '/security.html', '/factory.html', '/lock.html', '/pay.html', '/dashboard.html', '/inbox.html', '/job.html', '/tools.html', '/status.html', '/orders.html', '/pay.js', '/factory.js', '/vendor/three.module.min.js', '/agent', '/app.js', '/app.css'].includes(p);
   if (!isProduct) return null;
   // An agent's identity card is public from the moment its on-chain identity points at it.
   if (env.PRODUCT !== 'on' && !p.startsWith('/card/')) {
@@ -271,6 +272,8 @@ async function routeProduct(request, env, ctx, url) {
     if (p.startsWith('/api/agents/')) { const a = await findAgent(env, p.slice(12)); return a ? open(await getAgent(env, a)) : json({ error: 'not found' }, 404); }
     const pic = p.match(/^\/api\/images\/([0-9a-f]{32})$/);
     if (pic) return request.method === 'GET' || request.method === 'HEAD' ? getImage(env, pic[1]) : new Response(null, { status: 405, headers: { allow: 'GET' } });
+    const made = p.match(/^\/api\/out\/([0-9a-f]{32})(?:\/[A-Za-z0-9._-]{1,90})?$/);
+    if (made) return request.method === 'GET' || request.method === 'HEAD' ? getFile(env, made[1]) : new Response(null, { status: 405, headers: { allow: 'GET' } });
     if (p.startsWith('/card/')) return card(env, p.slice(6).replace(/\.json$/, ''));
     if (p === '/mcp') return open(await mcp(request, env, ctx));
     if (m && m[2]) {

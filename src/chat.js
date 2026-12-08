@@ -27,7 +27,7 @@ import { findAgent } from './api.js';
 import { withReview } from './reviews.js';
 import { saveFile, IMAGE_BYTES, IMAGE_SIDE } from './files.js';
 import { threadFor, followToken } from './follow.js';
-import { tg, tgFile, telegramOn } from './deliver.js';
+import { tg, tgFile, tgFiles, telegramOn } from './deliver.js';
 
 const MAX_TRIES = 12; // times one message is picked up before it is given up on
 const PER_TICK = 6; // messages one tick of the timer sees through
@@ -179,6 +179,7 @@ async function attempt(env, ctx, id, leaseMs, rounds = 1) {
   if (out.run) await env.DB.prepare('UPDATE routes SET tg_last = ? WHERE account = ? AND tg_chat = ? AND tg_agent = ?').bind(out.run, d.account, d.chat, agent.id).run();
   const answer = parts(out.output);
   for (const p of answer.parts) await send(env, d.chat, p);
+  await tgFiles(env, d.chat, out.output).catch(() => 0); // a file the agent made arrives as a document, as well as its link
   await settleCard(env, d.account).catch(() => {});
   await send(env, d.chat, (answer.cut ? `The answer was longer than Telegram takes, so its end is cut. Ask for a shorter one, or run it at ${SITE}/a/${agent.id} for all of it.\n\n` : '')
     + `${dollars(out.paid ?? agent.price)} from your credit, ${dollars(await balanceOf(env, d.account))} left.` + (out.run ? `\nReceipt: ${SITE}/r/${out.run}` : ''));

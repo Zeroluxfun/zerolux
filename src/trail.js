@@ -36,6 +36,7 @@ function say(step) {
   if (s === 'market_data') return 'Checked live prices';
   if (s === 'calculate') return 'Did the arithmetic';
   if (s === 'make_image') return 'Made a picture';
+  if (s === 'make_file') return 'Made a file';
   if (s === 'prepare_transaction') return 'Prepared a transaction for the customer to sign';
   if (s === 'read_wallet') return 'Read what the customer holds';
   if (s === 'hire_agent') return 'Hired another agent';

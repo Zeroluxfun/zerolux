@@ -64,6 +64,7 @@ import { tapGate, verifiedOnly, onlyAmong, ONLY_NOTE } from './tap-api.js';
 import { MAX_CALLS, callTool, functionName, secretOf, session } from './connect.js';
 import { MAX_PAID_CALLS, callPaid, paidDef, paidName, paidOn, publicPaid } from './paytools.js';
 import { attachments, fileContent, fileRoom, IMAGE_ROOM, base64 } from './files.js';
+import { OUT_DEF, OUT_FILES, OUT_CHARS, OUT_KEEP_DAYS, makeFile, keepFile, dropFile, withFiles } from './outfile.js';
 import { READ_CHAIN_DEF, readChain, MARKET_DEF, market, CALC_DEF, calculate, SEARCH_DEF, SEARCH_WORST, webSearch, IMAGE_DEF, IMAGE_WORST, IMAGE_KEEP_DAYS, makeImage, keepImage } from './tools.js';
 import { CODE_DEF, CODE_COST, CODE_RUNS, CODE_CALLS, CODE_LIMITS, CODE_TOOLS, codeDef, runCode } from './code.js';
 import { lessonsOf, lessonsNote, reflect, keepLesson } from './learn.js';
@@ -725,12 +726,14 @@ export async function attemptHere(env, ctx, agent, spec, wallet, id, payer, inpu
   if (!run) return json({ error: 'This run is being handled. Send the same request again in a few seconds.', again: true }, 409, AGAIN);
 
   let output = null;
+  const made = []; // addresses of the files this try made, so one the agent forgot to mention still reaches the customer
   const later = {}; // work() leaves its look back here, to be made once the customer has the answer
   // Only a payment the wallet holds whole, with its payer on record, can pay another agent (payAgent asks for exactly that).
   const hire = version >= 3 && held === 1 ? { ctx, agent, wallet, runId: id, failSub: !!opts.failSub, crash: !!opts.crashSub, log: [], ...(await hireable(env, agent, run.may_hire).catch(() => ({ allowed: [], list: [] }))) } : null;
   // What the model may spend is the run's budget less the network charge for this wallet version, less the fee on the price
   // where the agent pays one, and less what earlier tries paid other agents.
-  try { output = await work(env, agent, spec, payer, opts.before ? opts.before + input : input, { id, room: run.budget - networkCost(version) - (run.take || 0) - run.spent - run.sub_paid, subAtStart: run.sub_paid, failing: opts.failing, hire, devHire: hire ? opts.devHire : [], pays: version >= 3 && held > 0, ...heavyOpts(run.budget, opts.deadlineMs), later }); } catch {}
+  try { output = await work(env, agent, spec, payer, opts.before ? opts.before + input : input, { id, room: run.budget - networkCost(version) - (run.take || 0) - run.spent - run.sub_paid, subAtStart: run.sub_paid, failing: opts.failing, hire, devHire: hire ? opts.devHire : [], pays: version >= 3 && held > 0, ...heavyOpts(run.budget, opts.deadlineMs), later, made }); } catch {}
+  output = withFiles(output, made);
   const dev = opts.local && hire?.log.length ? { dev_hires: hire.log } : {};
   // work() keeps the row's `spent` current as it goes, so this is true even if it died.
   const { spent, sub_paid } = await env.DB.prepare('SELECT spent, sub_paid FROM runs WHERE id = ?').bind(id).first();
@@ -895,8 +898,9 @@ async function hireOne(env, h, targetId, rawInput, left, deadline) {
   const mark = crypto.randomUUID();
   const run = await env.DB.prepare("UPDATE runs SET status = 'running', attempt = ?, started_at = ?, attempts = attempts + 1 WHERE id = ? AND status = 'paid' RETURNING budget, take").bind(mark, now(), id).first();
   if (!run) return no('the payment was made but the run could not be started; it will be returned to this run.');
-  let output = null;
-  try { output = await work(env, t, JSON.parse(t.spec), h.wallet, input, { id, room: run.budget - networkCost(3) - (run.take || 0), failing: h.failSub ? 'before' : null, sub: true, pays: true, deadlineMs: Math.max(1_000, Math.min(RUN_DEADLINE_MS, deadline - Date.now() - 20_000)) }); } catch {} // the time is taken again now: the payment took some of it
+  let output = null; const subMade = [];
+  try { output = await work(env, t, JSON.parse(t.spec), h.wallet, input, { id, room: run.budget - networkCost(3) - (run.take || 0), failing: h.failSub ? 'before' : null, sub: true, pays: true, deadlineMs: Math.max(1_000, Math.min(RUN_DEADLINE_MS, deadline - Date.now() - 20_000)), made: subMade }); } catch {}
+  output = withFiles(output, subMade); // the time is taken again now: the payment took some of it
   if (output) {
     const done = await env.DB.prepare(`UPDATE runs SET status = 'ran', cost = MAX(1, MIN(budget, spent + ${networkCost(3)} + take)), output = ?, finished_at = ?, output_hash = ? WHERE id = ? AND attempt = ? AND status = 'running' RETURNING cost`).bind(output, now(), await digest(output), id, mark).first();
     if (done) {
@@ -923,6 +927,7 @@ const TOOL_DEFS = {
   run_code: CODE_DEF,
   web_search: SEARCH_DEF,
   make_image: IMAGE_DEF,
+  make_file: OUT_DEF,
   prepare_transaction: PREPARE_DEF,
   read_wallet: WALLET_DEF,
   remember: { type: 'function', function: { name: 'remember', description: 'Save one short note about this customer for future runs. Only for things the customer told you themselves.', parameters: { type: 'object', properties: { note: { type: 'string' } }, required: ['note'] } } },
@@ -1030,6 +1035,7 @@ export async function work(env, agent, spec, payer, input, run) {
   let hiredAny = false; // another agent's answer has been read
   let txs = 0; // transactions prepared for the customer to sign (src/act.js)
   let wallets = 0; // reads of what the customer holds (src/wallet.js)
+  const drafts = new Map(), filed = new Map(); // pieces of files still being written, and the address of each file made so far, by name and format
   let searches = 0, quotes = 0, sums = 0, pictures = 0, codes = 0; // web searches, market reads, calculations and pictures so far
   const has = (t) => spec.tools.includes(t);
   // Tool calls made by the agent's own code (src/code.js). The sandbox only asks; whether a call is answered is
@@ -1355,6 +1361,24 @@ export async function work(env, agent, spec, payer, input, run) {
             if (!r) content = 'This run does not have the budget left for a picture. Answer without it.';
             else content = 'The picture is made. Its address is https://zerolux.fun/api/images/' + (await keepImage(env, run.id, agent.id, r)) + ' and it is kept for ' + IMAGE_KEEP_DAYS + ' days. Put that address on a line of its own in your answer where the picture belongs: the customer\'s page shows the picture there.';
           } catch { content = 'The picture could not be made or was refused. Answer without it, and say so.'; }
+        }
+      } else if (call.function.name === 'make_file' && has('make_file')) {
+        // A file to hand back (src/outfile.js). It costs nothing beyond the words the agent writes into it. A long one
+        // arrives in pieces, kept here until the last.
+        const key = String(args.name || '') + '|' + String(args.format || ''), text = (drafts.get(key) || '') + String(args.content ?? '');
+        if (!filed.has(key) && filed.size >= OUT_FILES) content = 'This run has made its ' + OUT_FILES + ' files. Answer with what you have. (To correct one of them, make it again under the same name and format.)';
+        else if (text.length > OUT_CHARS) { drafts.delete(key); content = 'That file has grown past ' + OUT_CHARS + ' characters, which is the most one file may hold. It was dropped. Make a shorter one.'; }
+        else if (args.more === true) { drafts.set(key, text); content = 'Kept: ' + text.length + ' characters of this file so far. Send the next piece with the same name and format, and leave "more" out on the last one.'; }
+        else {
+          drafts.delete(key);
+          try {
+            const url = await keepFile(env, run.id, agent.id, await makeFile({ name: args.name, format: args.format, content: text }));
+            // The same name and format again is a correction: the new file takes the old one's place.
+            const old = filed.get(key);
+            if (old) { await dropFile(env, old).catch(() => {}); if (run.made) { const i = run.made.indexOf(old); if (i >= 0) run.made.splice(i, 1); } }
+            filed.set(key, url); if (run.made) run.made.push(url);
+            content = (old ? 'The file is made again and replaces the earlier one, whose address no longer works. Its new address is ' : 'The file is made. Its address is ') + url + ' and it is kept for ' + OUT_KEEP_DAYS + ' days. Put that address on a line of its own in your answer: the customer gets a download there. Do not repeat the file\'s content in the answer; say in a sentence or two what it holds. If you revise your answer later, keep this address as it is; make the file again only if what is in it must change, under the same name and format.';
+          } catch (e) { content = 'The file could not be made: ' + String(e?.message || 'something went wrong').slice(0, 300); }
         }
       } else if (call.function.name === 'read_wallet' && has('read_wallet')) {
         // What the customer holds (src/wallet.js). The paying wallet is theirs unless Zero Lux paid for the run (credit, or a tool wallet) or another agent hired it.
@@ -1764,6 +1788,7 @@ export async function sweep(env) {
     env.DB.prepare(`UPDATE runs SET status = 'forfeit' WHERE status = 'paid' AND paid_at < ? AND ${OLD} RETURNING budget, bucket, created_at`).bind(lapsed),
     env.DB.prepare('UPDATE runs SET output = NULL, asked = NULL, thread = NULL WHERE (output IS NOT NULL OR asked IS NOT NULL OR thread IS NOT NULL) AND finished_at < ?').bind(ago(24 * 3600_000)),
     env.DB.prepare('DELETE FROM images WHERE created_at < ?').bind(ago(IMAGE_KEEP_DAYS * 24 * 3600_000)),
+    env.DB.prepare('DELETE FROM outfiles WHERE created_at < ?').bind(ago(OUT_KEEP_DAYS * 24 * 3600_000)),
     env.DB.prepare('DELETE FROM limits WHERE day < ?').bind(ago(3 * 24 * 3600_000).slice(0, 10)),
     env.DB.prepare('DELETE FROM drafts WHERE created_at < ? AND spec_hash NOT IN (SELECT spec_hash FROM agents)').bind(ago(7 * 24 * 3600_000)),
   ]);

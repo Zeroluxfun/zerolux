@@ -87,6 +87,19 @@ CREATE TABLE IF NOT EXISTS images (
   created_at TEXT NOT NULL
 );
 
+-- Files an agent made during a run (the make_file tool, src/outfile.js). Served from /api/out/<id>/<name>, an address
+-- nobody can guess, always as a download, and deleted after 30 days. run_id and agent_id say which run made it.
+CREATE TABLE IF NOT EXISTS outfiles (
+  id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL,
+  agent_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  type TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  body BLOB NOT NULL,
+  created_at TEXT NOT NULL
+);
+
 -- Editable agents (added 2026-11-23). An owner can change what an agent does; each change is a new version. agents.rev
 -- is the version that is live (1 = as built) and agents.spec, name and price are that version's. agents.spec_hash stays
 -- the fingerprint of version 1, the one the factory contract recorded, and the address of the agent's identity card.

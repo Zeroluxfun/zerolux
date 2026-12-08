@@ -55,6 +55,8 @@ add "CREATE INDEX IF NOT EXISTS routes_chat ON routes (tg_chat)"
 add "CREATE TABLE IF NOT EXISTS tg_runs (id TEXT PRIMARY KEY, chat TEXT NOT NULL, account TEXT NOT NULL, agent_id INTEGER NOT NULL, ticket TEXT NOT NULL, input TEXT NOT NULL, after TEXT, status TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0, lease TEXT, run_id TEXT, error TEXT, created_at TEXT NOT NULL, finished_at TEXT)"
 add "CREATE INDEX IF NOT EXISTS tg_runs_status ON tg_runs (status, created_at)"
 add "CREATE INDEX IF NOT EXISTS tg_runs_chat ON tg_runs (chat, status)"
+# Files an agent hands back (src/outfile.js).
+add "CREATE TABLE IF NOT EXISTS outfiles (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, agent_id INTEGER NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL, body BLOB NOT NULL, created_at TEXT NOT NULL)"
 add "CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT NOT NULL)"
 add "CREATE TABLE IF NOT EXISTS copying (agent_id INTEGER PRIMARY KEY, off INTEGER NOT NULL DEFAULT 0, signer TEXT, signed_at TEXT NOT NULL, updated_at TEXT NOT NULL)"
 # Verified agents: who signed the request that paid for a run, the owner's switch, and used signatures.

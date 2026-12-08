@@ -102,6 +102,7 @@ button.chip.pick:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
 .mpick.on i{color:var(--hot)}
 .mpick:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
 .out .pic{display:block;margin:10px 0}
+.out .file{display:inline-flex;align-items:center;gap:12px;margin:6px 0;padding:10px 14px;border:1px solid var(--line);border-radius:12px;text-decoration:none;color:inherit;max-width:100%}.out .file b{overflow-wrap:anywhere}.out .file span{font-size:13px;text-decoration:underline;text-underline-offset:2px;white-space:nowrap}.out .file:hover{border-color:currentColor}
 .out .pic img{display:block;max-width:100%;max-height:440px;border-radius:12px;border:1px solid var(--line)}
 
 /* readings */
