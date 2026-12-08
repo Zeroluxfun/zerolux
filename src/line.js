@@ -28,7 +28,7 @@ export const TOOLS = {
   calculate: 'Exact arithmetic',
   run_code: 'Run code: work on data, and use its other tools many times in one step',
   remember: 'Keep notes about each customer between runs',
-  prepare_transaction: 'Prepare transactions for the customer to sign: buy stock tokens, swap, send',
+  prepare_transaction: 'Prepare transactions for the customer to sign: buy stock tokens, swap, send, limit orders that fill themselves',
   read_wallet: 'See what the customer holds on Robinhood Chain: cash and stock tokens, with their value',
 };
 // A search and a picture cost money of their own each time, so an agent that has one cannot be priced below what a run using it costs.

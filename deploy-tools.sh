@@ -93,5 +93,11 @@ add "CREATE TABLE IF NOT EXISTS proofs (run_id TEXT PRIMARY KEY, agent_id INTEGE
 add "CREATE INDEX IF NOT EXISTS proofs_canon ON proofs (canon_hash)"
 add "CREATE INDEX IF NOT EXISTS proofs_agent ON proofs (agent_id, published_at)"
 add "CREATE TABLE IF NOT EXISTS tx_intents (id TEXT PRIMARY KEY, run_id TEXT, agent_id INTEGER, intent TEXT NOT NULL, warnings TEXT, created_at TEXT NOT NULL, expires_at TEXT NOT NULL);"
+# Limit orders that fill themselves (src/limit.js).
+add "CREATE TABLE IF NOT EXISTS limit_orders (id INTEGER PRIMARY KEY, owner TEXT NOT NULL, symbol TEXT NOT NULL, buy INTEGER NOT NULL, amount_in TEXT NOT NULL, min_out TEXT NOT NULL, fills INTEGER NOT NULL, fills_left INTEGER NOT NULL, every_s INTEGER NOT NULL, expiry INTEGER NOT NULL, state TEXT NOT NULL, note TEXT, tries INTEGER NOT NULL DEFAULT 0, last_try INTEGER, not_before INTEGER, last_fill INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"
+add "CREATE INDEX IF NOT EXISTS limit_orders_owner ON limit_orders (owner, id)"
+add "CREATE INDEX IF NOT EXISTS limit_orders_state ON limit_orders (state, id)"
+add "CREATE TABLE IF NOT EXISTS limit_fills (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL, tx TEXT NOT NULL, paid TEXT NOT NULL, received TEXT NOT NULL, at TEXT NOT NULL)"
+add "CREATE UNIQUE INDEX IF NOT EXISTS limit_fills_once ON limit_fills (order_id, tx)"
 echo "Database ready."
 npx wrangler deploy

@@ -18,49 +18,26 @@
 //    planted address would come from), a token that is not on the list below, a recipient that is a contract.
 //  - Slippage is at most 3%; every swap carries a 20 minute deadline.
 //
+//  - A limit order (kind "order", src/limit.js) is the third shape: an approval for the orders contract and the order
+//    itself, whose figure is worked out from the price the customer gave. Zero Lux fills it later; this page only writes it.
+//
 //   GET  /api/tx/:id                 -> what the transaction is (the card)
 //   POST /api/tx/:id/build {from}    -> the calls for that wallet, simulated: [{to, data, value, what}] and effects
 import { getAddress, isAddress, parseUnits, formatUnits, encodeFunctionData, decodeFunctionResult, decodeAbiParameters, parseAbi, encodePacked } from 'viem';
 import { reader, USDG } from './chain.js';
 import { json, allow, clientKey, readJson } from './line.js';
+import { orderIntent, buildOrder, orderWords } from './limit.js';
 
-export const ROUTER = '0xCaf681a66D020601342297493863E78C959E5cb2'; // Uniswap v3 SwapRouter02 on Robinhood Chain
-export const FACTORY = '0x1f7d7550B1b028f7571E69A784071F0205FD2EfA'; // its factory (read from the router)
-export const WETH = '0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73'; // the router's WETH9
+import { ROUTER, FACTORY, WETH, KNOWN, ROUTER_ABI } from './tokens.js';
+export { ROUTER, FACTORY, WETH, KNOWN, ROUTER_ABI };
 const ADDRESS_THIS = '0x0000000000000000000000000000000000000002'; // SwapRouter02: "the router itself"
 export const MAX_SLIPPAGE = 3, DEFAULT_SLIPPAGE = 1, PER_RUN = 3, KEEP_DAYS = 7, DEADLINE_S = 20 * 60;
 const FEES = [100, 500, 3000, 10000];
-
-// Tokens Zero Lux knows, each confirmed on the chain by its own symbol and decimals, every one with a USDG pool.
-export const KNOWN = {
-  USDG: { name: 'Global Dollar', address: USDG, decimals: 6 },
-  WETH: { name: 'Wrapped Ether', address: WETH, decimals: 18 },
-  AAPL: { name: 'Apple', address: '0xaF3D76f1834A1d425780943C99Ea8A608f8a93f9', decimals: 18 },
-  COIN: { name: 'Coinbase', address: '0x6330D8C3178a418788dF01a47479c0ce7CCF450b', decimals: 18 },
-  GME: { name: 'GameStop', address: '0x1b0E319c6A659F002271B69dB8A7df2F911c153E', decimals: 18 },
-  GOOGL: { name: 'Alphabet', address: '0x2e0847E8910a9732eB3fb1bb4b70a580ADAD4FE3', decimals: 18 },
-  MSFT: { name: 'Microsoft', address: '0xe93237C50D904957Cf27E7B1133b510C669c2e74', decimals: 18 },
-  MSTR: { name: 'Strategy', address: '0xec262a75e413fAfD0dF80480274532C79D42da09', decimals: 18 },
-  NVDA: { name: 'NVIDIA', address: '0xd0601CE157Db5bdC3162BbaC2a2C8aF5320D9EEC', decimals: 18 },
-  PLTR: { name: 'Palantir', address: '0x894E1EC2D74FFE5AEF8Dc8A9e84686acCB964F2A', decimals: 18 },
-  QQQ: { name: 'Nasdaq 100', address: '0xD5f3879160bc7c32ebb4dC785F8a4F505888de68', decimals: 18 },
-  SPCX: { name: 'SpaceX', address: '0x4a0E65A3EcceC6dBe60AE065F2e7bb85Fae35eEa', decimals: 18 },
-  SPY: { name: 'S&P 500', address: '0x117cc2133c37B721F49dE2A7a74833232B3B4C0C', decimals: 18 },
-  TSLA: { name: 'Tesla', address: '0x322F0929c4625eD5bAd873c95208D54E1c003b2d', decimals: 18 },
-};
 
 const ERC20 = parseAbi([
   'function symbol() view returns (string)', 'function name() view returns (string)', 'function decimals() view returns (uint8)',
   'function balanceOf(address) view returns (uint256)', 'function allowance(address,address) view returns (uint256)',
   'function approve(address spender, uint256 amount) returns (bool)', 'function transfer(address to, uint256 amount) returns (bool)',
-]);
-export const ROUTER_ABI = parseAbi([
-  'struct ExactInputSingleParams { address tokenIn; address tokenOut; uint24 fee; address recipient; uint256 amountIn; uint256 amountOutMinimum; uint160 sqrtPriceLimitX96; }',
-  'struct ExactInputParams { bytes path; address recipient; uint256 amountIn; uint256 amountOutMinimum; }',
-  'function exactInputSingle(ExactInputSingleParams params) payable returns (uint256 amountOut)',
-  'function exactInput(ExactInputParams params) payable returns (uint256 amountOut)',
-  'function multicall(uint256 deadline, bytes[] data) payable returns (bytes[] results)',
-  'function unwrapWETH9(uint256 amountMinimum, address recipient) payable',
 ]);
 const FACTORY_ABI = parseAbi(['function getPool(address,address,uint24) view returns (address)']);
 
@@ -68,16 +45,20 @@ export const PREPARE_DEF = {
   type: 'function',
   function: {
     name: 'prepare_transaction',
-    description: 'Prepare a transaction on Robinhood Chain for the customer to review and sign in their own wallet: a swap (buy or sell a stock token, swap ETH or USDG, through Uniswap) or a send of a token or ETH to an address. You get back a link. Nothing is sent until the customer signs it themselves, and it is simulated for their wallet before they can. Use it only when the customer asked for that action, with the amounts and the recipient they gave. Stock tokens Zero Lux knows by symbol: ' + Object.keys(KNOWN).filter((k) => k !== 'USDG' && k !== 'WETH').join(', ') + '; also USDG and ETH. Any other token by its contract address.',
+    description: 'Prepare a transaction on Robinhood Chain for the customer to review and sign in their own wallet: a swap (buy or sell a stock token, swap ETH or USDG, through Uniswap) or a send of a token or ETH to an address. You get back a link. Nothing is sent until the customer signs it themselves, and it is simulated for their wallet before they can. Or a limit order (kind "order") on a stock token: the customer names their price, signs it, and Zero Lux fills it by itself when the market reaches that price, never at a worse one, whether or not they are there; use it when the customer gives a price to wait for ("buy TSLA if it drops to 345", "sell my NVDA at 190"), and use "swap" to trade at the market now. Use this tool only when the customer asked for that action, with the amounts, the price and the recipient they gave. Stock tokens Zero Lux knows by symbol: ' + Object.keys(KNOWN).filter((k) => k !== 'USDG' && k !== 'WETH').join(', ') + '; also USDG and ETH. Any other token by its contract address.',
     parameters: {
       type: 'object',
       properties: {
-        kind: { type: 'string', enum: ['swap', 'send'] },
-        from_token: { type: 'string', description: 'swap: what the customer pays with (a symbol from the list, or a token contract address)' },
-        to_token: { type: 'string', description: 'swap: what the customer gets' },
+        kind: { type: 'string', enum: ['swap', 'send', 'order'] },
+        from_token: { type: 'string', description: 'swap: what the customer pays with (a symbol from the list, or a token contract address). order: "USDG" to buy a stock token, or the stock token\'s symbol to sell it' },
+        to_token: { type: 'string', description: 'swap: what the customer gets. order: the stock token\'s symbol to buy it, or "USDG" to sell' },
         token: { type: 'string', description: 'send: what is sent' },
         to: { type: 'string', description: 'send: the address it goes to, exactly as the customer gave it' },
-        amount: { type: 'string', description: 'swap: how much of from_token to pay; send: how much to send. A plain number such as "5" or "0.25".' },
+        amount: { type: 'string', description: 'swap: how much of from_token to pay; send: how much to send; order: how much of from_token each fill pays. A plain number such as "5" or "0.25".' },
+        limit_price: { type: 'string', description: 'order: the customer\'s price in US dollars for one token, exactly as they gave it, such as "345". A buy fills at that price or lower, a sale at that price or higher.' },
+        times: { type: 'integer', description: 'order: how many times it may fill (default 1). More than 1 makes it a repeating order, each fill paying amount.' },
+        every_hours: { type: 'integer', description: 'order: for a repeating order, the hours between fills (default 24)' },
+        good_for_days: { type: 'integer', description: 'order: days until it lapses (default 30; at most 90, or 14 for a repeating order)' },
         slippage_pct: { type: 'number', description: 'swap: the most the price may move before it is refused, in percent (default 1, at most 3)' },
       },
       required: ['kind', 'amount'],
@@ -115,6 +96,7 @@ const inText = (text, address) => !!address && String(text || '').toLowerCase().
 // The intent, checked and with its warnings, or {error}. `input` is the customer's request, as text.
 export async function intentOf(env, args, input = '') {
   const kind = args?.kind, warn = [];
+  if (kind === 'order') return orderIntent(env, args);
   if (kind === 'swap') {
     const tin = await tokenOf(env, args.from_token), tout = await tokenOf(env, args.to_token);
     if (!tin) return { error: 'from_token is not a token I can find: give a symbol from the list or a token contract address.' };
@@ -141,7 +123,7 @@ export async function intentOf(env, args, input = '') {
     if (code && code !== '0x') warn.push({ code: 'contract', text: 'The address it goes to is a contract, not an ordinary wallet. Tokens sent to a contract that does not expect them can be lost.' });
     return { intent: { kind, token: shown(tok), to, amount: formatUnits(raw, tok.decimals), raw: String(raw) }, warnings: warn };
   }
-  return { error: 'kind must be "swap" or "send".' };
+  return { error: 'kind must be "swap", "send" or "order".' };
 }
 
 // The ways a swap can go: every v3 pool for the pair, and the best pool on each leg through USDG or WETH.
@@ -177,6 +159,7 @@ const why = (r) => String(r?.error?.shortMessage || r?.error?.message || r?.erro
 
 // The calls for one wallet, simulated as that wallet. {ok, calls, effects, gas_eth} or {ok: false, error}.
 export async function buildFor(env, intent, from, now = Date.now()) {
+  if (intent.kind === 'order') return buildOrder(env, intent, from, now);
   const c = reader(env), who = getAddress(from);
   const fmt = (n, t) => formatUnits(n, t.decimals) + ' ' + t.symbol;
   const holds = (t) => (t.native ? c.getBalance({ address: who }) : c.readContract({ address: t.address, abi: ERC20, functionName: 'balanceOf', args: [who] }));
@@ -229,7 +212,13 @@ export async function prepareTx(env, args, { runId, agentId, input, who, made })
   const now = new Date(), until = new Date(now.getTime() + KEEP_DAYS * 86_400_000);
   await env.DB.prepare('INSERT INTO tx_intents (id, run_id, agent_id, intent, warnings, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .bind(id, runId, agentId, JSON.stringify(r.intent), JSON.stringify(r.warnings), now.toISOString(), until.toISOString()).run();
-  const i = r.intent, what = i.kind === 'swap' ? 'a swap of ' + i.amount + ' ' + i.from_token.symbol + ' for ' + i.to_token.symbol + ' through Uniswap' : 'a send of ' + i.amount + ' ' + i.token.symbol + ' to ' + i.to;
+  const i = r.intent;
+  if (i.kind === 'order') {
+    let fits = '';
+    if (who) { try { const b = await buildFor(env, i, who); fits = b.ok ? ' Checked for the paying wallet just now: it can be written.' : ' Checked for the paying wallet just now, it could NOT be written: ' + b.error + ' Tell the customer.'; } catch { fits = ''; } }
+    return 'Prepared a limit order to ' + orderWords(i) + '. The customer reviews and signs it at https://zerolux.fun/t/' + id + ' (put that address on a line of its own in your answer). It is not placed until they sign it in their own wallet. Once they do, Zero Lux fills it by itself when the pool reaches their price, never at a worse price than theirs; their money stays in their own wallet until a fill, and they can see or cancel it at https://zerolux.fun/orders. The market is about $' + Number(r.market).toPrecision(6) + ' now, so ' + (r.reached ? 'it would fill soon after they sign.' : 'it waits for the price to come to it.') + ' Say it is ready to sign, never that it is placed or filled.' + fits + ' The link works for ' + KEEP_DAYS + ' days.';
+  }
+  const what = i.kind === 'swap' ? 'a swap of ' + i.amount + ' ' + i.from_token.symbol + ' for ' + i.to_token.symbol + ' through Uniswap' : 'a send of ' + i.amount + ' ' + i.token.symbol + ' to ' + i.to;
   let check = '';
   if (who) {
     try { const b = await buildFor(env, i, who); check = b.ok ? (i.kind === 'swap' ? ' Simulated for the paying wallet just now: it would get about ' + Number(b.effects.get.expected).toPrecision(6) + ' ' + b.effects.get.symbol + ' (at least ' + Number(b.effects.get.min).toPrecision(6) + ').' : ' Simulated for the paying wallet just now: it would go through.') : ' Simulated for the paying wallet just now, it would NOT go through: ' + b.error + ' Tell the customer.'; }

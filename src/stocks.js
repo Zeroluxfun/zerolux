@@ -8,7 +8,7 @@
 // priced in one bundled read per tick of the timer, and nothing is read at all while nobody watches a stock token.
 import { parseAbi } from 'viem';
 import { reader, USDG } from './chain.js';
-import { KNOWN, FACTORY } from './act.js';
+import { KNOWN, FACTORY } from './tokens.js';
 
 export const WATCH_STOCKS = Object.keys(KNOWN).filter((k) => k !== 'USDG' && k !== 'WETH').map((s) => s.toLowerCase());
 const FEES = [100, 500, 3000, 10000];

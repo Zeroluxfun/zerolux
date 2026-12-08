@@ -6,7 +6,9 @@
 //   1. charge an agent wallet for a run, which pays only that wallet's pinned
 //      treasury and only inside the caps the wallet's owner set;
 //   2. submit a payment a customer already signed, which can only move the
-//      signed amount from the signer to the address they signed for.
+//      signed amount from the signer to the address they signed for;
+//   3. fill a limit order a customer wrote (src/limit.js), which trades that customer's own money for them, pays
+//      what it buys to them alone, and returns no less than the figure they wrote.
 // It cannot withdraw from any wallet, change where charges go, or touch a lien.
 // On a version 3 wallet it can also refund a run it let in, which sends that
 // run's payment back to the address that paid it and to nobody else; and it can
@@ -116,6 +118,22 @@ export const wallet3Abi = parseAbi([
   'event Charged(bytes32 indexed runId, uint256 cost, uint256 fee, address indexed treasury, bytes32 receipt)',
   'event Refunded(bytes32 indexed runId, address indexed payer, uint256 amount, bool parked)',
 ]);
+// Limit orders that fill themselves (contracts/src/ZeroLuxOrders.sol, src/limit.js). The operator key can do one thing
+// there: fill an order a customer wrote, which pays that customer, from that customer, at no worse than their own price.
+export const ordersAbi = parseAbi([
+  'struct Order { address owner; uint40 expiry; uint32 interval; uint16 fillsLeft; bool buy; address token; uint40 lastFill; uint32 epoch; uint128 amountIn; uint128 minOut; }',
+  'function place(address token, bool buy, uint128 amountIn, uint128 minOut, uint16 fills, uint32 interval, uint40 expiry) returns (uint256 id)',
+  'function cancel(uint256 id)',
+  'function cancelAll()',
+  'function fill(uint256 id, uint256 minOut) returns (uint256 received)',
+  'function orderOf(uint256 id) view returns (Order)',
+  'function check(uint256 id) view returns (uint8 state, uint256 recentOut, uint256 need)',
+  'function going(address token, bool buy, uint128 amountIn) view returns (uint256 shortOut, uint256 longOut, uint256 floor)',
+  'function poolOf(address token) view returns (address)',
+  'function nextId() view returns (uint256)',
+  'function paused() view returns (bool)',
+  'event Filled(uint256 indexed id, address indexed customer, uint256 paid, uint256 received, uint16 fillsLeft)',
+]);
 export const factory3Abi = parseAbi(['function operatorPaused() view returns (bool)']);
 
 // How many version 3 runs are open under the operator key right now. Must be 0 before the key is rotated (see the top of this file).
@@ -163,7 +181,7 @@ export class Signer extends DurableObject {
     this.queue = Promise.resolve();
   }
 
-  // call = { to, abi: 'factory' | 'wallet' | 'wallet2' | 'wallet3' | 'usdg', functionName, args }
+  // call = { to, abi: 'factory' | 'wallet' | 'wallet2' | 'wallet3' | 'usdg' | 'orders', functionName, args }
   send(call) {
     const job = this.queue.then(() => this._send(call));
     this.queue = job.catch(() => {});
@@ -171,7 +189,7 @@ export class Signer extends DurableObject {
   }
 
   async _send({ to, abi, functionName, args }) {
-    const abis = { factory: factoryAbi, wallet: walletAbi, wallet2: wallet2Abi, wallet3: wallet3Abi, usdg: usdgAbi };
+    const abis = { factory: factoryAbi, wallet: walletAbi, wallet2: wallet2Abi, wallet3: wallet3Abi, usdg: usdgAbi, orders: ordersAbi };
     const account = privateKeyToAccount(this.env.OPERATOR_KEY);
     const transport = http(this.env.RPC_URL);
     const pub = createPublicClient({ chain: robinhood, transport });

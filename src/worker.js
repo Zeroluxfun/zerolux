@@ -23,6 +23,7 @@ import { reviseAgent, revisions } from './revise.js';
 import { usdgTopup } from './topup.js';
 import { signin, moveCredit } from './signin.js';
 import { txView, txBuild } from './act.js';
+import { limitNew, limitList, limitSync, limitTick } from './limit.js';
 import { readBase, baseRun, baseReceipt, baseTick } from './base.js';
 import { guardTick, guardsView, guardView, findNow, ownerOf } from './guardwatch.js';
 import { setVerifiedOnly, tapTick } from './tap-api.js';
@@ -71,7 +72,7 @@ async function waitlist(request, env) {
   return Response.json({ ok: true });
 }
 
-const PAGES = { '/tools': '/tools', '/create': '/create', '/floor': '/floor', '/connect': '/connect', '/docs': '/docs', '/roadmap': '/roadmap', '/security': '/security', '/factory': '/factory', '/lock': '/lock', '/pay': '/pay', '/dashboard': '/dashboard', '/inbox': '/inbox', '/job': '/job', '/status': '/status', '/verify': '/verify' }; // the asset layer serves x.html at /x
+const PAGES = { '/tools': '/tools', '/create': '/create', '/floor': '/floor', '/connect': '/connect', '/docs': '/docs', '/roadmap': '/roadmap', '/security': '/security', '/factory': '/factory', '/lock': '/lock', '/pay': '/pay', '/dashboard': '/dashboard', '/inbox': '/inbox', '/job': '/job', '/status': '/status', '/verify': '/verify', '/orders': '/orders' }; // the asset layer serves x.html at /x
 const open = (res) => { const h = new Headers(res.headers); h.set('access-control-allow-origin', '*'); h.set('access-control-expose-headers', 'payment-required, payment-response, x-payment-response, retry-after'); return new Response(res.body, { status: res.status, headers: h }); };
 
 // Everything the factory does. Until PRODUCT is "on" these routes answer only
@@ -83,7 +84,7 @@ async function routeProduct(request, env, ctx, url) {
   const m = p.match(/^\/a\/(\d{1,9})(\/run)?$/);
   const rvw = p.match(/^\/api\/runs\/(0x[0-9a-f]{64})\/review$/);
   const shopPage = p.match(/^\/s\/([a-z0-9-]{3,30}|0x[0-9a-f]{40})$/);
-  const isProduct = p.startsWith('/api/tx/') || /^\/t\/[0-9a-f]{32}$/.test(p) || p === '/api/line' || p === '/api/templates' || p === '/api/drafts' || p.startsWith('/api/shelf') || p.startsWith('/api/shops') || shopPage || p === '/shop' || p === '/shop.html' || p.startsWith('/api/agents') || p.startsWith('/api/runs/') || p === '/api/config' || p === '/api/status' || p.startsWith('/api/credits') || p.startsWith('/api/subs') || p.startsWith('/api/jobs') || p.startsWith('/api/files') || p === '/api/deliver' || p === '/api/telegram/hook' || p === '/api/stripe/webhook' || p.startsWith('/api/lock/') || p.startsWith('/api/owners/') || p.startsWith('/api/proofs') || p.startsWith('/api/guards') || /^\/r\/0x[0-9a-fA-F]{64}$/.test(p) || p === '/run' || p === '/run.html' || p === '/guard' || p === '/guard.html' || /^\/guard\/0x[0-9a-fA-F]{40}$/.test(p) || p === '/guardlib.js' || p === '/guard.js' || p === '/api/verify' || /^\/p\/0x[0-9a-fA-F]{64}$/.test(p) || p === '/proof' || p === '/proof.html' || p === '/verify.html' || p.startsWith('/card/') || p === '/mcp' || p === '/skill.md' || p in PAGES || m || ['/create.html', '/floor.html', '/agent.html', '/connect.html', '/docs.html', '/roadmap.html', '/security.html', '/factory.html', '/lock.html', '/pay.html', '/dashboard.html', '/inbox.html', '/job.html', '/tools.html', '/status.html', '/pay.js', '/factory.js', '/vendor/three.module.min.js', '/agent', '/app.js', '/app.css'].includes(p);
+  const isProduct = p.startsWith('/api/tx/') || p.startsWith('/api/limit-orders') || /^\/t\/[0-9a-f]{32}$/.test(p) || p === '/api/line' || p === '/api/templates' || p === '/api/drafts' || p.startsWith('/api/shelf') || p.startsWith('/api/shops') || shopPage || p === '/shop' || p === '/shop.html' || p.startsWith('/api/agents') || p.startsWith('/api/runs/') || p === '/api/config' || p === '/api/status' || p.startsWith('/api/credits') || p.startsWith('/api/subs') || p.startsWith('/api/jobs') || p.startsWith('/api/files') || p === '/api/deliver' || p === '/api/telegram/hook' || p === '/api/stripe/webhook' || p.startsWith('/api/lock/') || p.startsWith('/api/owners/') || p.startsWith('/api/proofs') || p.startsWith('/api/guards') || /^\/r\/0x[0-9a-fA-F]{64}$/.test(p) || p === '/run' || p === '/run.html' || p === '/guard' || p === '/guard.html' || /^\/guard\/0x[0-9a-fA-F]{40}$/.test(p) || p === '/guardlib.js' || p === '/guard.js' || p === '/api/verify' || /^\/p\/0x[0-9a-fA-F]{64}$/.test(p) || p === '/proof' || p === '/proof.html' || p === '/verify.html' || p.startsWith('/card/') || p === '/mcp' || p === '/skill.md' || p in PAGES || m || ['/create.html', '/floor.html', '/agent.html', '/connect.html', '/docs.html', '/roadmap.html', '/security.html', '/factory.html', '/lock.html', '/pay.html', '/dashboard.html', '/inbox.html', '/job.html', '/tools.html', '/status.html', '/orders.html', '/pay.js', '/factory.js', '/vendor/three.module.min.js', '/agent', '/app.js', '/app.css'].includes(p);
   if (!isProduct) return null;
   // An agent's identity card is public from the moment its on-chain identity points at it.
   if (env.PRODUCT !== 'on' && !p.startsWith('/card/')) {
@@ -122,7 +123,7 @@ async function routeProduct(request, env, ctx, url) {
   if (p in PAGES) return page(PAGES[p]);
   if (m && !m[2] && request.method === 'GET') return env.FACTORY && !(await findAgent(env, m[1])) ? simple('Not found: Zero Lux', 'No unit with that number.', 404) : page('/agent');
   if (['/app.js', '/app.css', '/skill.md', '/factory.js', '/vendor/three.module.min.js'].includes(p)) return page(p);
-  if (['/create.html', '/floor.html', '/agent.html', '/connect.html', '/docs.html', '/roadmap.html', '/security.html', '/factory.html', '/lock.html', '/pay.html', '/dashboard.html', '/inbox.html', '/job.html', '/tools.html', '/status.html', '/verify.html'].includes(p)) return simple('Not found: Zero Lux', 'Nothing at this address.', 404);
+  if (['/create.html', '/floor.html', '/agent.html', '/connect.html', '/docs.html', '/roadmap.html', '/security.html', '/factory.html', '/lock.html', '/pay.html', '/dashboard.html', '/inbox.html', '/job.html', '/tools.html', '/status.html', '/verify.html', '/orders.html'].includes(p)) return simple('Not found: Zero Lux', 'Nothing at this address.', 404);
   if (!env.FACTORY || !env.OPERATOR_KEY || !env.RPC_URL) return json({ error: 'The factory is not switched on yet.' }, 503);
   try {
     if (p === '/api/config') return config(env);
@@ -142,6 +143,9 @@ async function routeProduct(request, env, ctx, url) {
     if (p === '/api/credits') return request.method === 'GET' ? balance(request, env) : new Response(null, { status: 405, headers: { allow: 'GET' } });
     // Credit bought with OUSD or USDC on Tempo (src/tempo.js), the way a Visa CLI agent's wallet pays.
     { const tx = p.match(/^\/api\/tx\/([0-9a-f]{32})(\/build)?$/); if (tx) return tx[2] ? (request.method === 'POST' ? open(await txBuild(request, env, tx[1])) : new Response(null, { status: 405, headers: { allow: 'POST' } })) : (request.method === 'GET' ? open(await txView(env, tx[1])) : new Response(null, { status: 405, headers: { allow: 'GET' } })); }
+    // Limit orders that fill themselves (src/limit.js): written by the customer's wallet, filled by this Worker's timer.
+    if (p === '/api/limit-orders') return request.method === 'POST' ? open(await limitNew(request, env)) : request.method === 'GET' ? open(await limitList(request, env, url)) : new Response(null, { status: 405, headers: { allow: 'GET, POST' } });
+    if (p === '/api/limit-orders/sync') return request.method === 'POST' ? open(await limitSync(request, env)) : new Response(null, { status: 405, headers: { allow: 'POST' } });
     if (p === '/api/credits/signin') return request.method === 'POST' ? open(await signin(request, env)) : new Response(null, { status: 405, headers: { allow: 'POST' } });
     if (p === '/api/credits/move') return request.method === 'POST' ? open(await moveCredit(request, env)) : new Response(null, { status: 405, headers: { allow: 'POST' } });
     if (p === '/api/credits/usdg') return request.method === 'POST' ? open(await usdgTopup(request, env)) : new Response(null, { status: 405, headers: { allow: 'POST' } });
@@ -299,6 +303,8 @@ async function routeProduct(request, env, ctx, url) {
 
 export default {
   async scheduled(event, env, ctx) {
+    // The minute timer does one thing: look at the open limit orders and fill the ones whose price has come (src/limit.js).
+    if (event.cron === '* * * * *') { if (env.FACTORY && env.ORDERS) ctx.waitUntil(limitTick(env).catch((e) => console.error('limit orders failed', e?.name))); return; }
     if (env.FACTORY) ctx.waitUntil(sweep(env));
     if (env.FACTORY) ctx.waitUntil(settleCard(env).catch(() => {}));
     if (env.FACTORY) ctx.waitUntil(floatAlert(env).catch(() => {}));

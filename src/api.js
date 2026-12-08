@@ -27,6 +27,7 @@ import { WATCH_STOCKS } from './stocks.js';
 import { ratings, latestReviews } from './reviews.js';
 import { verifiedOnly, receiptTap } from './tap-api.js';
 import { takeRateBps, takePart, takeCharged, takeFrom } from './take.js';
+import { FEE as LIMIT_STOCKS, MAX_TIMES, DAYS_ONE, DAYS_MANY } from './limit.js';
 
 const address = (a) => String(a.wallet).toLowerCase();
 const FRESH_MS = 60_000; // chain figures are re-read at most once a minute per agent
@@ -369,6 +370,8 @@ export function config(env) {
     tempo: tempoConfig(env),
     // Standing orders (src/subs.js): the coins a price watch can be set on, how many orders one credit account may run, and how long results are kept.
     orders: { coins: WATCH_COINS, stocks: WATCH_STOCKS, max: 10, keep_days: 30 },
+    // Limit orders that fill themselves (src/limit.js): the contract they are written to, and what an order can be. null while they are off.
+    limit_orders: env.ORDERS ? { contract: getAddress(env.ORDERS), stocks: Object.keys(LIMIT_STOCKS), max_times: MAX_TIMES, max_days: DAYS_ONE, max_days_repeating: DAYS_MANY, min_fill_usd: 5 } : null,
     jobs: { steps: JOB_STEPS, max: MAX_JOBS, keep_days: JOB_KEEP_DAYS },
     deliver: { webhook: true, telegram: telegramOn(env) },
     // Templates (src/templates.js): ready-made agents to start from, listed at /api/templates.

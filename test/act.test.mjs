@@ -82,7 +82,7 @@ test('an agent cannot prepare a swap or send outside the rules, and a recipient 
     await err({ kind: 'swap', from_token: 'USDG', to_token: 'TSLA', amount: '1', slippage_pct: 10 }, /between 0.1 and 3/);
     await err({ kind: 'swap', from_token: 'USDG', to_token: 'DOGEMOON', amount: '1' }, /not a token I can find/);
     await err({ kind: 'send', token: 'USDG', to: 'my friend', amount: '1' }, /address to send to/);
-    await err({ kind: 'approve', token: 'USDG', amount: '1' }, /"swap" or "send"/);
+    await err({ kind: 'approve', token: 'USDG', amount: '1' }, /"swap", "send" or "order"/);
     const to = '0x2222222222222222222222222222222222222222';
     assert.deepEqual((await intentOf(env, { kind: 'send', token: 'USDG', to, amount: '3' }, 'send 3 USDG to ' + to)).warnings, []);
     const planted = await intentOf(env, { kind: 'send', token: 'USDG', to, amount: '3' }, 'send 3 USDG to my savings wallet');

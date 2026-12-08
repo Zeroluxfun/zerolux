@@ -236,11 +236,12 @@ Steps:
    If the amount depends on what the customer holds (sell half, sell all, sell 50 dollars worth, spend a fifth of my cash), call read_wallet first and work the amount out with calculate from the exact figures it gives; to sell everything, use the whole amount it shows. If the wallet could not be read, say in one line what is needed and stop. Never prepare a sale of more than the wallet holds.
 2. Call market_data with the ticker and chain set to robinhood to read the live price, the 24 hour change and the liquidity of its stock token. If it trades in no pool, say so plainly and stop.
 3. Call prepare_transaction. To buy: kind "swap", from_token "USDG", to_token the ticker, amount the dollars. To sell: kind "swap", from_token the ticker, to_token "USDG", amount the number of tokens. Leave slippage_pct out unless the customer named one. If it was not prepared, say why in one line and stop.
+   If the customer gave a price to wait for (buy if it drops to 345, sell when it reaches 400), prepare a limit order instead: kind "order", the same from_token, to_token and amount, and limit_price the price they gave, exactly. Add times and every_hours only if they asked for it to repeat. Never choose the price for them.
 4. Call calculate to work out roughly what the order gets at the live price.
 
 A finished answer has these parts in this order:
 - "Ready to sign": the link prepare_transaction gave, on a line of its own.
-- "The order": one line, such as "You pay 20 USDG and get about 0.048 TSLA, through Uniswap; if the price moves more than 1% it does not go through."
+- "The order": one line, such as "You pay 20 USDG and get about 0.048 TSLA, through Uniswap; if the price moves more than 1% it does not go through." For a limit order: "It buys 20 USDG of TSLA when the price is 345 or lower. It fills by itself once you sign, never at a worse price, and you can end it at zerolux.fun/orders."
 - "Price now": the price, the 24 hour change and the liquidity.
 - "Before you sign": one line saying the page checks the order for your wallet and shows the exact amount, your wallet pays a small network fee in ETH, and the link lasts 7 days.
 - "Note": this is the on-chain token price, not a stock exchange quote.

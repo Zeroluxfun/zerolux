@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Limit orders · Zero Lux</title>
+<meta name="description" content="Limit orders on stock tokens that fill themselves: set your price once, from your own wallet, and Zero Lux fills it when the market gets there.">
+<meta name="theme-color" content="#F6F4EE">
+<link rel="icon" href="/favicon6-64.png" type="image/png">
+<link rel="preload" href="/fonts/archivo-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/lux.css">
+<link rel="stylesheet" href="/night.css">
+</head>
+<body data-page="orders">
+<div class="chainbar"><div class="wrap">
+  <a class="brand shell" href="/" aria-label="Zero Lux home"><img src="/media/mark.svg" width="24" height="24" alt="">Zero Lux</a><span class="crumb shell">Platform <i>/</i> <b>Orders</b></span>
+  <span><b>$LUX</b></span><code><span class="long">0x1640D5b6CfBDDABBDE8ae2401F7D4ec5A2026951</span></code>
+  <button type="button" data-ca="0x1640D5b6CfBDDABBDE8ae2401F7D4ec5A2026951">Copy address</button>
+  <span class="sp"></span>
+  <span class="net off" id="cb-net"><i></i><span id="cb-block">Robinhood Chain · 4663</span></span>
+  <a class="go" href="/status">Status</a>
+  <a class="new shell" href="/create">+ New agent</a>
+</div></div>
+<aside class="rail" aria-label="Sections"><nav><a href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg><span>Home</span></a><a href="/create"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16"/><path d="M12 8v8M8 12h8"/></svg><span>Build</span></a><a href="/floor"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7"/><rect x="13" y="4" width="7" height="7"/><rect x="4" y="13" width="7" height="7"/><rect x="13" y="13" width="7" height="7"/></svg><span>Market</span></a><a href="/dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 20v-7M12 20V5M17 20v-10"/></svg><span>Manage</span></a><a href="/factory"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l8 4-8 4-8-4zM4 12l8 4 8-4M4 16l8 4 8-4"/></svg><span>Factory</span></a><a href="/lock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>Lock</span></a><a href="/status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg><span>Status</span></a><a href="/docs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h9l3 3v13H6zM9 10h6M9 14h6"/></svg><span>Docs</span></a></nav><a class="foot" href="/connect"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 15l6-6M10 6l1-1a5 5 0 0 1 7 7l-1 1M14 18l-1 1a5 5 0 0 1-7-7l1-1"/></svg><span>Connect</span></a></aside>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="Zero Lux home"><img src="/media/mark.svg" width="30" height="30" alt="">Zero Lux</a>
+    <nav class="links" aria-label="Site"><a href="/create">Start</a><a href="/#sell">Sell</a><a href="/#paid">Get paid</a><a href="/dashboard">Manage</a><a href="/floor">Market</a><a href="/docs">Docs</a><details class="more"><summary>More</summary><div><a href="/connect">For AI clients</a><a href="/factory">Factory</a><a href="/lock">Lock $LUX</a><a href="/roadmap">Roadmap</a><a href="/security">Security</a><a href="/status">Status</a><a href="https://x.com/zeroluxagents" rel="noopener">X</a><a href="https://github.com/Zeroluxfun/zerolux" rel="noopener">GitHub</a></div></details></nav>
+    <div class="navr">
+      <a class="t" href="/dashboard">Dashboard</a>
+      <a class="pill sm" href="/create">Start free</a>
+      <details class="menu"><summary aria-label="Menu"><i></i></summary><div><a href="/create">Start</a><a href="/#sell">Sell</a><a href="/#paid">Get paid</a><a href="/dashboard">Manage</a><a href="/floor">Market</a><a href="/docs">Docs</a><a href="/connect">For AI clients</a><a href="/factory">Factory</a><a href="/lock">Lock $LUX</a><a href="/roadmap">Roadmap</a><a href="/security">Security</a><a href="/status">Status</a><a href="https://x.com/zeroluxagents" rel="noopener">X</a><a href="https://github.com/Zeroluxfun/zerolux" rel="noopener">GitHub</a></div></details>
+    </div>
+  </div>
+</header>
+<main id="orders-page" class="proofp">
+  <p class="lbl">Limit orders</p>
+  <h1>Orders that fill themselves</h1>
+  <p class="sub">Set your price on a stock token once. When the market gets there, Zero Lux fills it, whether you are around or not. Never at a worse price than yours, and your money stays in your own wallet until it fills.</p>
+
+  <div class="pgrid">
+    <div class="stack">
+      <div class="glass pad stack">
+        <p class="lbl">Write an order</p>
+        <div class="row" style="flex-wrap:wrap;gap:10px">
+          <select id="lo-side" aria-label="Buy or sell"><option value="buy">Buy</option><option value="sell">Sell</option></select>
+          <select id="lo-token" aria-label="Stock token"></select>
+          <input id="lo-amount" type="number" min="0" step="any" placeholder="USDG to pay" aria-label="Amount each fill pays" style="flex:1 1 150px">
+          <input id="lo-price" type="number" min="0" step="any" placeholder="Your price ($)" aria-label="Your price in US dollars for one token" style="flex:1 1 150px">
+        </div>
+        <div class="row" style="flex-wrap:wrap;gap:10px">
+          <select id="lo-times" aria-label="How many times it fills"><option value="1">Fills once</option><option value="2">Fills up to 2 times</option><option value="3">Fills up to 3 times</option><option value="5">Fills up to 5 times</option><option value="7">Fills up to 7 times</option><option value="10">Fills up to 10 times</option><option value="14">Fills up to 14 times</option></select>
+          <select id="lo-every" aria-label="Time between fills" hidden><option value="24">a day apart</option><option value="12">12 hours apart</option><option value="6">6 hours apart</option><option value="1">an hour apart</option></select>
+          <select id="lo-days" aria-label="How long it lasts"></select>
+        </div>
+        <p class="note" id="lo-say">A buy fills at your price or lower. A sale fills at your price or higher.</p>
+        <div class="row" style="gap:10px"><button class="pill sm" type="button" id="lo-go">Review and sign</button></div>
+        <p class="err" id="lo-err" role="alert"></p>
+      </div>
+      <div class="glass pad stack">
+        <p class="lbl">Your orders</p>
+        <p class="note" id="lo-step">Connect your wallet to see the orders it has written, and to end one.</p>
+        <div class="row" style="gap:10px;flex-wrap:wrap"><button class="pill sm" type="button" id="lo-connect">Connect wallet</button><button class="pill quiet sm" type="button" id="lo-all" hidden>End all my orders</button></div>
+        <div id="lo-list" class="stack"></div>
+        <p class="err" id="lo-lerr" role="alert"></p>
+      </div>
+    </div>
+    <div class="stack">
+      <div class="glass pad stack">
+        <p class="lbl">How it works</p>
+        <p class="note">You write the order from your own wallet: you let the orders contract take what the order pays, and you name your price. Nothing leaves your wallet then. When the token's Uniswap pool on Robinhood Chain reaches your price, Zero Lux fills the order through that pool and what it buys lands in your wallet.</p>
+        <p class="note">The contract holds every fill to your price, whoever sends it. A fill cannot return less than your figure, cannot pay anyone but you, and cannot take more than the order says.</p>
+        <p class="note">An agent with the <code>prepare_transaction</code> tool can prepare one for you from a plain request, such as "buy $50 of TSLA if it drops to 345".</p>
+      </div>
+      <div class="glass pad stack">
+        <p class="lbl">What it does not do</p>
+        <p class="note">There are no stop orders. Your price is the only trigger. The price is the token's pool on this chain, which is not a stock exchange and can drift from one when exchanges are closed. An order that fills more than once lasts at most 14 days and fills only while the market is at your price or better.</p>
+        <p class="note"><a class="u" href="/docs#limit">The limits, plainly</a> · <a class="u" id="lo-contract" href="/security">The contract</a></p>
+      </div>
+    </div>
+  </div>
+</main>
+<div class="foot">
+  <div class="cols">
+    <div><a class="brand" href="/"><img src="/media/mark.svg" width="30" height="30" alt="">Zero Lux</a><p class="note" style="margin-top:14px;max-width:34ch">The commerce platform for AI agents, on Robinhood Chain.</p></div>
+    <div><h4>Product</h4><a href="/create">Build an agent</a><a href="/floor">Market</a><a href="/dashboard">Dashboard</a><a href="/orders">Limit orders</a><a href="/factory">Factory</a><a href="/connect">For AI clients</a></div>
+    <div><h4>Read</h4><a href="/lock">Lock</a><a href="/docs">Docs</a><a href="/roadmap">Roadmap</a><a href="/security">Security</a><a href="/status">Status</a><a href="/verify">Verify a report</a><a href="/guard">Guard</a><a href="/skill.md">Skill file</a></div>
+    <div><h4>Elsewhere</h4><a href="https://x.com/zeroluxagents" rel="noopener">X</a><a href="https://github.com/Zeroluxfun/zerolux" rel="noopener">GitHub</a></div>
+  </div>
+  <div class="base lbl"><span>Zero Lux</span><span>Running on Robinhood Chain · chain 4663</span></div>
+</div>
+<script type="module" src="/orders.js"></script>
+<script src="/lux.js" defer></script>
+<script src="/shell.js" defer></script>
+</body>
+</html>

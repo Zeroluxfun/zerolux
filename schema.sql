@@ -203,3 +203,10 @@ CREATE TABLE IF NOT EXISTS usdg_topups (id TEXT PRIMARY KEY, account TEXT NOT NU
 
 -- Transactions an agent prepared for its customer to sign (src/act.js). Kept 7 days; never sent by Zero Lux.
 CREATE TABLE IF NOT EXISTS tx_intents (id TEXT PRIMARY KEY, run_id TEXT, agent_id INTEGER, intent TEXT NOT NULL, warnings TEXT, created_at TEXT NOT NULL, expires_at TEXT NOT NULL);
+
+-- Limit orders that fill themselves (src/limit.js): each order written to the orders contract, as this Worker last saw it, and its fills.
+CREATE TABLE IF NOT EXISTS limit_orders (id INTEGER PRIMARY KEY, owner TEXT NOT NULL, symbol TEXT NOT NULL, buy INTEGER NOT NULL, amount_in TEXT NOT NULL, min_out TEXT NOT NULL, fills INTEGER NOT NULL, fills_left INTEGER NOT NULL, every_s INTEGER NOT NULL, expiry INTEGER NOT NULL, state TEXT NOT NULL, note TEXT, tries INTEGER NOT NULL DEFAULT 0, last_try INTEGER, not_before INTEGER, last_fill INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS limit_orders_owner ON limit_orders (owner, id);
+CREATE INDEX IF NOT EXISTS limit_orders_state ON limit_orders (state, id);
+CREATE TABLE IF NOT EXISTS limit_fills (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL, tx TEXT NOT NULL, paid TEXT NOT NULL, received TEXT NOT NULL, at TEXT NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS limit_fills_once ON limit_fills (order_id, tx);
