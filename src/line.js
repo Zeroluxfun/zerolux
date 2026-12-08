@@ -33,7 +33,10 @@ export const TOOLS = {
 };
 // A search and a picture cost money of their own each time, so an agent that has one cannot be priced below what a run using it costs.
 export const TOOL_FLOOR = { web_search: 50_000, make_image: 100_000 }; // $0.05, $0.10
-const MAX_PRICE = 2_000_000; // $2
+// The dearest a run may be. A wallet from version 3 on holds the whole payment before any work is done and sends back
+// what a failed run did not use, so it may sell heavy work at up to $10 a run; older wallets stay at $2.
+export const MAX_PRICE = { 1: 2_000_000, 2: 2_000_000, 3: 10_000_000, 4: 10_000_000 };
+export const maxPrice = (version) => MAX_PRICE[version] || MAX_PRICE[1];
 // A version 3 run carries a larger network charge (see NETWORK_COST in run.js), so its cheapest price is higher.
 const MIN_PRICE_V3 = { fast: 50_000 }; // $0.05; Smart stays at $0.15
 export const minPrice = (model, version, tools = []) => Math.max((version >= 3 && MIN_PRICE_V3[model]) || MODELS[model].minPrice, ...tools.map((t) => TOOL_FLOOR[t] || 0));
@@ -105,7 +108,7 @@ export function cleanSpec(raw, job, version = 2) {
   let price = Math.round(Number(raw?.price_usd) * 1e6);
   const floor = minPrice(model, version, tools);
   if (!Number.isFinite(price)) price = floor * 2;
-  price = Math.min(MAX_PRICE, Math.max(floor, Math.round(price / 10_000) * 10_000));
+  price = Math.min(maxPrice(version), Math.max(floor, Math.round(price / 10_000) * 10_000));
   const spec = {
     v: 1,
     name: clip(raw?.name, 40) || 'Unnamed unit',
@@ -132,7 +135,7 @@ The user describes the job. Reply with ONLY a JSON object:
  "input_hint": a short placeholder telling the customer what to send,
  "model": "fast" for simple lookups, rewriting, summarising, classification; "smart" for analysis, code, planning or anything a mistake would make costly,
  "tools": array from ["web_search","fetch_url","browse","market_data","read_chain","make_image","calculate","remember","prepare_transaction","read_wallet"], only the ones the job needs. web_search if the job needs anything recent or needs to find sources. fetch_url if the job reads a web page the customer names or one a search finds. market_data if the job needs live prices of coins, tokens or stock tokens. read_chain if the job needs facts from Robinhood Chain: what an address or token is, a balance, a read-only contract call, or what a transaction did. make_image if a finished answer includes a picture made for the customer. calculate if the job has sums that must be right. remember if knowing a returning customer helps. read_wallet if the job depends on what the customer holds on Robinhood Chain: sizing a sale, spending a share of their cash, or reporting on their stock tokens. The instructions must say when to use each tool the agent is given,
- "price_usd": a fair price per call between 0.02 and 5
+ "price_usd": a fair price per call between 0.02 and 2
 }
 If the job says the agent should hire, pay or pass part of the work to other agents, keep that in the instructions: its owner can give it a hire_agent tool that pays another agent out of the run and returns that agent's answer. Say when to use the tool and what to do with the answer, and never tell the agent not to hire. Do not put hire_agent in "tools".
 Refuse (reply {"refuse": "one sentence why"}) if the job is illegal, is harassment, is sexual content involving minors, tries to impersonate a real company or person, or asks the agent to move money or trade for people.`;
@@ -160,7 +163,7 @@ export async function line(request, env) {
   let spec; try { spec = cleanSpec({ ...raw, model: raw?.model === 'smart' ? 'smart' : 'fast' }, job, version); } catch (e) { return json({ error: e.message }, 422); }
   const hash = specHash(spec);
   await env.DB.prepare('INSERT OR IGNORE INTO drafts (spec_hash, spec, created_at) VALUES (?, ?, ?)').bind(hash, JSON.stringify(spec), new Date().toISOString()).run();
-  return json({ draft: hash, spec, models: modelsFor(version), tools: TOOLS, tool_floor: TOOL_FLOOR });
+  return json({ draft: hash, spec, models: modelsFor(version), tools: TOOLS, tool_floor: TOOL_FLOOR, max_price: maxPrice(version) });
 }
 
 // POST /api/agents {draft, owner, price_usd?, tools?, model?, version?}: put a drafted agent on chain.

@@ -29,7 +29,7 @@ import { stockPrices, WATCH_STOCKS } from './stocks.js';
 const MAX_ORDERS = 10; // standing orders one credit account may have switched on
 const PER_TICK = 4; // runs started by one tick of the timer
 const KEEP_DAYS = 30; // how long a result stays in the inbox
-const MAX_FAILS = 3, MAX_TRIES = 8;
+const MAX_FAILS = 3, MAX_TRIES = 12; // each try waits about 85 seconds, and a heavy run may work for twelve minutes
 const EVERY = ['hour', 'day', 'week', 'watch'];
 const now = () => new Date().toISOString();
 const hexOf = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');

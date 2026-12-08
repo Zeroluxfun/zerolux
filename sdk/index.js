@@ -115,7 +115,7 @@ export async function progress(ticket, { origin = ORIGIN } = {}) {
 // Present a ticket and wait for the run. Send the same input the ticket was made for (and the same `after`, for a follow-up). One payment is never charged
 // twice: while the reply says "again" the same ticket is sent again. Returns { output, run, paid, tx, agent }.
 // On failure the error says whether the payment is finished (`final`) or the ticket can still be presented (`ticket`).
-export async function collect(id, input, ticket, { origin = ORIGIN, onStatus, maxWaitMs = 300_000, after, test } = {}) {
+export async function collect(id, input, ticket, { origin = ORIGIN, onStatus, maxWaitMs = 900_000, after, test } = {}) {
   const until = Date.now() + maxWaitMs, body = JSON.stringify({ input, ...extraFields(after, test) });
   for (;;) {
     const res = await fetch(`${origin}/a/${agentNumber(id)}/run`, { method: 'POST', headers: { 'content-type': 'application/json', 'payment-signature': ticket }, body });

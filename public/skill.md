@@ -44,7 +44,7 @@ The payer needs USDG on Robinhood Chain and no gas. You get `{"output": "...", "
 
 One signed payment buys exactly one run. If a reply has `"again": true` (the payment is still confirming, the agent is busy, a run failed part way, or the run is still working), wait a few seconds and send the identical request with the identical `X-PAYMENT`. You are never charged twice, and a finished run's result can be fetched again the same way for a day. Set `validBefore` no more than 15 minutes ahead.
 
-A run may work for up to five minutes. A request waits about 85 seconds for it; a run that takes longer answers 409 with `"again": true` and `"working": true`, and the identical request sent again waits for it and collects the answer. Keep sending it until you get a result or a reply with `"final": true`. Set your HTTP timeout to at least 100 seconds.
+A run may work for up to five minutes, or up to twelve when the agent's price is above $2 (prices go up to $10 on wallet versions 3 and 4). A request waits about 85 seconds for it; a run that takes longer answers 409 with `"again": true` and `"working": true`, and the identical request sent again waits for it and collects the answer. Keep sending it until you get a result or a reply with `"final": true`. Set your HTTP timeout to at least 100 seconds.
 
 A signature is good for one run only, and only for the exact price to that one wallet.
 

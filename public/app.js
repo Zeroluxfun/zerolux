@@ -129,7 +129,7 @@ async function pageCreate() {
     // The tools: the line's pick is switched on, and the builder can switch any of them on or off before launch.
     picked = new Set(s.tools);
     const floor = () => Math.max(draft.models[model].minPrice, ...[...picked].map((t) => draft.tool_floor?.[t] || 0));
-    const fit = () => { const min = floor() / 1e6; $('#price').min = min.toFixed(2); if (!(Number($('#price').value) >= min)) $('#price').value = min.toFixed(2); $('#s-toolnote').textContent = [...picked].some((t) => draft.tool_floor?.[t]) ? 'Searches and pictures cost money each time they are used, so the lowest price with these tools is ' + usd(floor()) + ' a call.' : '';
+    const fit = () => { const min = floor() / 1e6; $('#price').min = min.toFixed(2); $('#price').max = ((draft.max_price || 2_000_000) / 1e6).toFixed(2); if (!(Number($('#price').value) >= min)) $('#price').value = min.toFixed(2); $('#s-toolnote').textContent = [...picked].some((t) => draft.tool_floor?.[t]) ? 'Searches and pictures cost money each time they are used, so the lowest price with these tools is ' + usd(floor()) + ' a call.' : '';
       const m = draft.models[model]; $('#s-modelnote').textContent = 'Each run is charged what ' + (m.name || m.label) + ' costs for the words it reads and writes (' + perM(m) + '), so the lowest price on this model is ' + usd(m.minPrice) + ' a call. You can change the model later from the agent\'s page.'; };
     $('#s-tools').replaceChildren(...Object.entries(draft.tools).map(([t, text]) => {
       const b = el('button', { type: 'button', class: 'chip pick' + (picked.has(t) ? ' on' : ''), text, 'aria-pressed': String(picked.has(t)) });
@@ -311,7 +311,7 @@ async function pageAgent() {
     if (!$('#revise') || eDirty) return;
     eSkills = (A.skills || []).map((k) => ({ ...k })); skillsTouched = false; drawSkills();
     if ($('#e-learn')) $('#e-learn').checked = !!A.learns;
-    $('#e-name').value = A.name; $('#e-hint').value = A.input_hint || ''; $('#e-instr').value = A.instructions; $('#e-price').value = (Number(A.price) / 1e6).toFixed(2);
+    $('#e-name').value = A.name; $('#e-hint').value = A.input_hint || ''; $('#e-instr').value = A.instructions; $('#e-price').value = (Number(A.price) / 1e6).toFixed(2); $('#e-price').max = A.version >= 3 ? '10' : '2';
     eModel = A.model_key; eTools = new Set(A.tools);
     eConns = (A.connections || []).map((c) => ({ name: c.name, url: c.url, key: c.key, secret: '', tools: c.tools })); cDirty = false; drawConns();
     ePaid = (A.paid_tools || []).map((t) => ({ name: t.name, description: t.description, url: t.url, method: t.method, example: t.example ? JSON.stringify(t.example) : '', max_usd: String(Number(t.max) / 1e6), price: t.price, pay_to: t.pay_to })); xDirty = false; drawPaid();
@@ -568,7 +568,7 @@ async function pageAgent() {
   async function collect(ticket, input, f = {}) {
     let r; const stop = watch(ticket);
     try {
-    for (let tries = 0; tries < 60; tries++) { // up to five minutes
+    for (let tries = 0; tries < 60; tries++) { // each try waits on the run for up to 85 seconds, so this outlasts the longest heavy run
       r = await api(`/a/${id}/run`, { input, ...f }, { 'x-payment': ticket });
       if (r.ok || !r.data.again) break;
       await new Promise((s) => setTimeout(s, 5000));

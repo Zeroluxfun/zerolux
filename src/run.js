@@ -84,9 +84,16 @@ export const NETWORK_COST = { 1: 10_000, 2: 10_000, 3: 25_000, 4: 25_000 };
 export const networkCost = (version) => NETWORK_COST[version] || NETWORK_COST[1];
 const MAX_ATTEMPTS = 3; // tries one payment gets
 const RUN_DEADLINE_MS = 100_000; // one attempt, start to finish
-const STUCK_MS = 8 * 60_000; // an attempt still "running" after this is dead (longer than the longest run)
+const STUCK_MS = 8 * 60_000; // an attempt still "running" after this is dead (longer than the longest ordinary run; a heavy one has HEAVY_STUCK_MS)
 // A run handed to its own worker (src/runner.js) is not tied to the request that paid for it, so it may work this long.
 export const LONG_RUN_MS = 300_000;
+// Heavy runs. A run whose budget is above HEAVY_FROM (only a price above $2 buys one) gets more time and more steps,
+// in proportion to its budget: twelve minutes and 58 steps at the dearest price. The run worker's alarm may work for
+// fifteen minutes, and the billing after the answer needs a little over one of them.
+export const HEAVY_FROM = 2_000_000, HEAVY_FULL = 8_000_000, HEAVY_MOST = 2.4;
+// How many times the usual time and steps a long run with this budget gets: 1 up to HEAVY_FROM, HEAVY_MOST from HEAVY_FULL.
+export const heavy = (budget) => 1 + (HEAVY_MOST - 1) * Math.min(1, Math.max(0, (Number(budget) - HEAVY_FROM) / (HEAVY_FULL - HEAVY_FROM)));
+const HEAVY_STUCK_MS = 14 * 60_000; // a heavy attempt still "running" after this is dead
 export const RUN_WAIT_MS = 85_000; // how long one request waits on a run before it is told to come back for it
 export const RUN_STUCK_MS = STUCK_MS;
 // How long after a run finished its look back may still add its cost to the run. The sweep bills (and seals the
@@ -105,8 +112,8 @@ const HIRED_CHARS = 4_000; // how much of a hired agent's answer is handed to th
 const MAX_UNBILLED = { 1: 2, 2: 8, 3: 8, 4: 8 };
 // Daily ceilings on admitted run budgets (USDG units). Agents with a billing record
 // and agents without one are counted apart, so new agents cannot use up the room of proven ones.
-const BUCKETS = { 'spend:new': 15_000_000, 'spend:proven': 300_000_000 };
-const AGENT_SHARE = { 'spend:new': 4_000_000, 'spend:proven': 60_000_000 }; // the most one agent may use of its bucket in a day
+const BUCKETS = { 'spend:new': 40_000_000, 'spend:proven': 300_000_000 };
+const AGENT_SHARE = { 'spend:new': 12_000_000, 'spend:proven': 60_000_000 }; // the most one agent may use of its bucket in a day
 const PROVEN_AFTER = 5; // billed runs
 // Dollars per million tokens, as listed by the model provider for each model in line.js. A dollar per million tokens is
 // one USDG unit per token, so these are also USDG units per token.
@@ -639,6 +646,14 @@ async function attempt(env, ctx, agent, spec, wallet, id, payer, input, opts = {
   return askRunner(env, id, { agent, spec, wallet, id, payer, input, opts });
 }
 
+// The time one try gets, and how much heavier than usual it is. Only a try made by the run worker (which is given more
+// than RUN_DEADLINE_MS) can be stretched: a try inside a request has to finish before the request does.
+export function heavyOpts(budget, deadlineMs) {
+  if (!((deadlineMs || 0) > RUN_DEADLINE_MS)) return { deadlineMs };
+  const by = heavy(budget);
+  return { deadlineMs: Math.round(deadlineMs * by), heavy: by };
+}
+
 export async function attemptHere(env, ctx, agent, spec, wallet, id, payer, input, opts = {}) {
   const version = agent.v || 1;
   let held = 0;
@@ -715,7 +730,7 @@ export async function attemptHere(env, ctx, agent, spec, wallet, id, payer, inpu
   const hire = version >= 3 && held === 1 ? { ctx, agent, wallet, runId: id, failSub: !!opts.failSub, crash: !!opts.crashSub, log: [], ...(await hireable(env, agent, run.may_hire).catch(() => ({ allowed: [], list: [] }))) } : null;
   // What the model may spend is the run's budget less the network charge for this wallet version, less the fee on the price
   // where the agent pays one, and less what earlier tries paid other agents.
-  try { output = await work(env, agent, spec, payer, opts.before ? opts.before + input : input, { id, room: run.budget - networkCost(version) - (run.take || 0) - run.spent - run.sub_paid, subAtStart: run.sub_paid, failing: opts.failing, hire, devHire: hire ? opts.devHire : [], pays: version >= 3 && held > 0, deadlineMs: opts.deadlineMs, later }); } catch {}
+  try { output = await work(env, agent, spec, payer, opts.before ? opts.before + input : input, { id, room: run.budget - networkCost(version) - (run.take || 0) - run.spent - run.sub_paid, subAtStart: run.sub_paid, failing: opts.failing, hire, devHire: hire ? opts.devHire : [], pays: version >= 3 && held > 0, ...heavyOpts(run.budget, opts.deadlineMs), later }); } catch {}
   const dev = opts.local && hire?.log.length ? { dev_hires: hire.log } : {};
   // work() keeps the row's `spent` current as it goes, so this is true even if it died.
   const { spent, sub_paid } = await env.DB.prepare('SELECT spent, sub_paid FROM runs WHERE id = ?').bind(id).first();
@@ -1155,7 +1170,7 @@ export async function work(env, agent, spec, payer, input, run) {
   let draft = null, checked = false; // an answer that is already good enough to deliver, and whether it has been checked
   let carry = '', pieces = 0; // an answer the model was cut off in the middle of, and how many times it has been asked to go on
   const sofar = () => draft || carry.trim().slice(0, 24_000) || null; // the best there is to deliver if the run can go no further
-  const long = (run.deadlineMs || 0) > RUN_DEADLINE_MS, steps = long ? 24 : 12;
+  const long = (run.deadlineMs || 0) > RUN_DEADLINE_MS, steps = long ? Math.round(24 * (run.heavy || 1)) : 12;
   for (let step = 0; step < steps; step++) {
     await tell(step === 0 ? 'Reading the job' : draft ? 'Rewriting the answer' : 'Working');
     const timeLeft = deadline - Date.now();
@@ -1742,7 +1757,7 @@ export async function sweep(env) {
   const swept = await env.DB.batch([
     // attempts that died mid-run: free them for another try (a late finisher has lost the status it needs).
     // The buyer's time to come back starts now, when the run became theirs to pick up again.
-    env.DB.prepare("UPDATE runs SET status = 'paid', paid_at = ? WHERE status = 'running' AND started_at < ?").bind(now(), ago(STUCK_MS)),
+    env.DB.prepare(`UPDATE runs SET status = 'paid', paid_at = ?1 WHERE status = 'running' AND started_at < CASE WHEN budget > ${HEAVY_FROM} THEN ?3 ELSE ?2 END`).bind(now(), ago(STUCK_MS), ago(HEAVY_STUCK_MS)),
     // paid runs that are out of tries, or whose buyer has not come back in time: bill any model time used, else close
     env.DB.prepare(`UPDATE runs SET status = 'ran', cost = ${closeCost}, finished_at = ? WHERE status = 'paid' AND spent > 0 AND (attempts >= ? OR paid_at < ?) AND ${OLD}`).bind(now(), MAX_ATTEMPTS, lapsed),
     env.DB.prepare(`UPDATE runs SET status = 'failed' WHERE status = 'paid' AND attempts >= ? AND ${OLD} RETURNING budget, bucket, created_at`).bind(MAX_ATTEMPTS),

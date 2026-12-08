@@ -7,7 +7,7 @@ import { lessonsOf } from './learn.js';
 import { ownSkills } from './ownskills.js';
 import { trailOf } from './trail.js';
 import { scoreOf, scoresFor } from './tests.js';
-import { json, MODELS, TOOLS, TOOL_FLOOR, modelsFor, newAgentVersion } from './line.js';
+import { json, MODELS, TOOLS, TOOL_FLOOR, MAX_PRICE, maxPrice, modelsFor, newAgentVersion } from './line.js';
 import { RATES, NETWORK_COST, networkCost, RECEIPT_FORMULA, RUN_SPEC, budgetFor } from './run.js';
 import { telegramOn } from './deliver.js';
 import { copyOff } from './templates-api.js';
@@ -380,6 +380,8 @@ export function config(env) {
     markupBps: Number(env.MARKUP_BPS),
     // The fee on the price: agents built on or after `from` pay `bps` of each delivered run's price (half their fee rate, so less for a wallet that locked $LUX). null when no agent pays one.
     price_fee: takeFrom(env) ? { from: takeFrom(env), bps: Math.floor(Number(env.MARKUP_BPS) / 2) } : null, identity: IDENTITY, models: modelsFor(version), tools: TOOLS, tool_floor: TOOL_FLOOR,
+    // The dearest a run may be (USDG units): for the version new agents get, and for every wallet version.
+    max_price: maxPrice(version), max_prices: MAX_PRICE,
     // What a run is charged: tokens in and out at these rates (USDG units, six decimals, per token), plus the network charge, plus the markup.
     // `networkCost` is the charge for the version new agents get; `networkCosts` lists it for every wallet version.
     rates: RATES, networkCost: networkCost(version), networkCosts: NETWORK_COST,
