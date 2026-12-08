@@ -17,6 +17,7 @@ import { withReview, postReview, hideReview } from './reviews.js';
 import { createJob, listJobs, getJob, changeJob, jobsTick } from './jobs.js';
 import { putFile, fileInfo, filesTick } from './files.js';
 import { getDeliver, setDeliver, telegramHook, telegramReady } from './deliver.js';
+import { chatTick, chatUpdate, chatChoose } from './chat.js';
 import { listShops, getShop, nameShop, removeShop } from './shops.js';
 import { listTemplates, makeDraft, setCopying } from './templates-api.js';
 import { reviseAgent, revisions } from './revise.js';
@@ -160,7 +161,7 @@ async function routeProduct(request, env, ctx, url) {
     if (sb) return request.method === 'POST' ? changeSub(request, env, sb[1], ctx) : new Response(null, { status: 405, headers: { allow: 'POST' } });
     // Where results are sent when nobody is on the site: a Discord or Slack webhook, Telegram.
     if (p === '/api/deliver') return request.method === 'POST' ? setDeliver(request, env) : request.method === 'GET' ? getDeliver(request, env) : new Response(null, { status: 405, headers: { allow: 'GET, POST' } });
-    if (p === '/api/telegram/hook') return request.method === 'POST' ? telegramHook(request, env) : new Response(null, { status: 405, headers: { allow: 'POST' } });
+    if (p === '/api/telegram/hook') return request.method === 'POST' ? telegramHook(request, env, ctx, { chatUpdate, chatChoose }) : new Response(null, { status: 405, headers: { allow: 'POST' } });
     // Files a customer attaches to a request: read in their browser, sent here as text or a small JPEG.
     if (p === '/api/files') return request.method === 'POST' ? putFile(request, env) : new Response(null, { status: 405, headers: { allow: 'POST' } });
     const fl = p.match(/^\/api\/files\/([0-9a-f]{32})$/);
@@ -303,8 +304,13 @@ async function routeProduct(request, env, ctx, url) {
 
 export default {
   async scheduled(event, env, ctx) {
-    // The minute timer does one thing: look at the open limit orders and fill the ones whose price has come (src/limit.js).
-    if (event.cron === '* * * * *') { if (env.FACTORY && env.ORDERS) ctx.waitUntil(limitTick(env).catch((e) => console.error('limit orders failed', e?.name))); return; }
+    // The minute timer looks at the open limit orders and fills the ones whose price has come (src/limit.js), and
+    // sends the answers of Telegram messages whose run was still working when their request ended (src/chat.js).
+    if (event.cron === '* * * * *') {
+      if (env.FACTORY && env.ORDERS) ctx.waitUntil(limitTick(env).catch((e) => console.error('limit orders failed', e?.name)));
+      if (env.FACTORY) ctx.waitUntil(chatTick(env, ctx).catch((e) => console.error('telegram chat failed', e?.name)));
+      return;
+    }
     if (env.FACTORY) ctx.waitUntil(sweep(env));
     if (env.FACTORY) ctx.waitUntil(settleCard(env).catch(() => {}));
     if (env.FACTORY) ctx.waitUntil(floatAlert(env).catch(() => {}));

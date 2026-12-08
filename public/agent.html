@@ -84,6 +84,10 @@
             <span class="row" style="gap:8px"><button class="pill quiet sm" type="button" id="wc-signin">Sign in with your wallet</button><select id="wc-usd" aria-label="How much credit"><option value="1">$1</option><option value="5" selected>$5</option><option value="10">$10</option><option value="25">$25</option></select><button class="pill quiet sm" type="button" id="wc-go">Add credit</button></span>
           </div>
           <p class="note" id="wc-note"></p>
+          <div class="row" id="tg-row" style="justify-content:space-between;gap:10px" hidden>
+            <p class="note" id="tg-note">Talk to this agent in Telegram. Each message is one run, paid from your credit.</p>
+            <button class="pill quiet sm" type="button" id="tg-go">Chat in Telegram</button>
+          </div>
           <div id="card-packs" class="stack" style="gap:8px" hidden>
             <div class="row" id="card-list"></div>
             <p class="note">Credit is spent on any agent here, a run at a time. The card is charged by Stripe; the price includes the card fee. Credit is kept in this browser and is not refundable to the card (<a href="/docs#card">terms</a>).</p>

@@ -8,6 +8,7 @@
 //
 //   GET  /api/deliver   x-credits                            -> what is set (never the webhook address itself)
 //   POST /api/deliver   x-credits, {"webhook": "https://..."|""} | {"telegram": "link"|"unlink"} | {"test": true}
+//                       ({"telegram": "link", "agent": 17} also lets the chat talk to agents on that credit: src/chat.js)
 //   POST /api/telegram/hook                                  -> Telegram's own notices, proven by a secret header
 //
 // A message is tried once and never holds up the run that made it: the inbox is the record, this is the nudge.
@@ -27,10 +28,19 @@ async function who(request) { const secret = request.headers.get('x-credits') ||
 
 export const telegramOn = (env) => /^\d+:[\w-]{20,}$/.test(env.TELEGRAM_BOT_TOKEN || '');
 const hookSecret = async (env) => (await sha('zerolux telegram hook|' + env.TELEGRAM_BOT_TOKEN)).slice(0, 48);
-async function tg(env, method, body = {}) {
+export async function tg(env, method, body = {}) {
   const res = await fetch(`${(dev(env) && env.TELEGRAM_API) || 'https://api.telegram.org'}/bot${env.TELEGRAM_BOT_TOKEN}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) }).catch(() => null);
   const out = res ? await res.json().catch(() => null) : null;
   return out?.ok ? out.result : null;
+}
+// A file somebody sent the bot, as bytes, or null when it cannot be had or is over `max` bytes.
+export async function tgFile(env, fileId, max) {
+  const f = await tg(env, 'getFile', { file_id: fileId });
+  if (!f?.file_path || Number(f.file_size) > max) return null;
+  const res = await fetch(`${(dev(env) && env.TELEGRAM_API) || 'https://api.telegram.org'}/file/bot${env.TELEGRAM_BOT_TOKEN}/${f.file_path}`, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
+  if (!res?.ok) return null;
+  const body = new Uint8Array(await res.arrayBuffer().catch(() => new ArrayBuffer(0)));
+  return body.length && body.length <= max ? body : null;
 }
 // The bot's name. The first time, it also tells Telegram where to send what people write to the bot.
 let BOT = null;
@@ -51,7 +61,7 @@ async function bot(env) {
 }
 
 const routeOf = (env, account) => env.DB.prepare('SELECT * FROM routes WHERE account = ?').bind(account).first();
-const shape = (env, r) => ({ webhook: r?.webhook ? { host: new URL(r.webhook).hostname } : null, telegram: telegramOn(env) ? { linked: !!r?.tg_chat } : null });
+const shape = (env, r) => ({ webhook: r?.webhook ? { host: new URL(r.webhook).hostname } : null, telegram: telegramOn(env) ? { linked: !!r?.tg_chat, chat: !!(r?.tg_chat && r?.tg_spend) } : null });
 
 export async function getDeliver(request, env) {
   const account = await who(request); if (!account) return json({ error: 'Send your credit code in x-credits.' }, 400);
@@ -72,10 +82,13 @@ export async function setDeliver(request, env) {
     const name = await bot(env);
     if (!name) return json({ error: 'Telegram is not switched on.' }, 503);
     const code = [...crypto.getRandomValues(new Uint8Array(12))].map((x) => x.toString(16).padStart(2, '0')).join('');
-    await env.DB.prepare('INSERT INTO routes (account, tg_code, tg_code_at, updated_at) VALUES (?1, ?2, ?3, ?3) ON CONFLICT(account) DO UPDATE SET tg_code = ?2, tg_code_at = ?3, updated_at = ?3').bind(account, code, now()).run();
-    more.link = `https://t.me/${name}?start=${code}`; more.minutes = LINK_MINUTES;
+    // With "agent", the chat that opens the link may also talk to agents on this credit, starting with that one (src/chat.js).
+    const agent = body.agent == null ? null : Number(body.agent);
+    if (agent != null && !(Number.isInteger(agent) && agent >= 0 && agent < 1e9)) return json({ error: '"agent" is an agent\'s number.' }, 400);
+    await env.DB.prepare('INSERT INTO routes (account, tg_code, tg_code_at, tg_code_agent, updated_at) VALUES (?1, ?2, ?3, ?4, ?3) ON CONFLICT(account) DO UPDATE SET tg_code = ?2, tg_code_at = ?3, tg_code_agent = ?4, updated_at = ?3').bind(account, code, now(), agent).run();
+    more.link = `https://t.me/${name}?start=${code}`; more.minutes = LINK_MINUTES; more.bot = name;
   } else if (body.telegram === 'unlink') {
-    await env.DB.prepare('UPDATE routes SET tg_chat = NULL, tg_code = NULL, updated_at = ? WHERE account = ?').bind(now(), account).run();
+    await env.DB.prepare('UPDATE routes SET tg_chat = NULL, tg_code = NULL, tg_spend = 0, tg_agent = NULL, tg_last = NULL, updated_at = ? WHERE account = ?').bind(now(), account).run();
   } else if (body.test === true) {
     if (!(await allow(env, 'dvtest:' + account.slice(0, 24), 20))) return json({ error: 'That is enough test messages for today.' }, 429);
     more.sent = await deliver(env, account, { title: 'Zero Lux: a test message', body: 'Results from your standing orders and long jobs will arrive here.', link: site(env) + '/inbox' });
@@ -107,20 +120,33 @@ export const alertChat = (env) => (telegramOn(env) && /^-?\d{4,20}$/.test(String
 export const telegramReady = (env) => bot(env);
 export async function telegramAlert(env, text) { const chat = alertChat(env); return chat ? !!(await tg(env, 'sendMessage', { chat_id: chat, text, disable_web_page_preview: true })) : false; }
 
-export async function telegramHook(request, env) {
+// `talk` is src/chat.js (handed in by the Worker, since that file reads from files that read this one): what a private
+// chat may say to an agent. Without it the bot only connects and disconnects chats.
+export async function telegramHook(request, env, ctx = null, talk = null) {
   if (!telegramOn(env) || request.headers.get('x-telegram-bot-api-secret-token') !== (await hookSecret(env))) return json({ error: 'not found' }, 404);
-  const m = (await readJson(request, 60_000))?.message, chat = m?.chat?.id, text = String(m?.text || '').trim();
+  const m = (await readJson(request, 60_000))?.message, chat = m?.chat?.id, text = String(m?.text || '').trim(), priv = m?.chat?.type === 'private';
   if (chat == null) return json({ ok: true });
   const say = (t) => tg(env, 'sendMessage', { chat_id: chat, text: t, disable_web_page_preview: true });
-  const start = text.match(/^\/start(?:@\w+)?(?:\s+([0-9a-f]{24}))?$/);
-  if (start?.[1]) {
+  const start = text.match(/^\/start(?:@\w+)?(?:\s+(\S+))?$/), code = /^[0-9a-f]{24}$/.test(start?.[1] || '') ? start[1] : null;
+  if (code) {
     const since = new Date(Date.now() - LINK_MINUTES * 60_000).toISOString();
-    const done = await env.DB.prepare('UPDATE routes SET tg_chat = ?, tg_code = NULL, updated_at = ? WHERE tg_code = ? AND tg_code_at > ?').bind(String(chat), now(), start[1], since).run();
-    await say(done.meta.changes ? 'Connected. Results from your Zero Lux standing orders and long jobs will arrive here. Send /stop to disconnect.' : 'That link has expired. Open zerolux.fun/inbox and press Connect Telegram again.');
+    const row = await env.DB.prepare('SELECT account, tg_code_agent FROM routes WHERE tg_code = ? AND tg_code_at > ?').bind(code, since).first();
+    if (!row) await say('That link has expired. Go back to the page it came from and press the button again.');
+    else if (row.tg_code_agent == null) {
+      await env.DB.prepare('UPDATE routes SET tg_chat = ?, tg_code = NULL, updated_at = ? WHERE account = ? AND tg_code = ?').bind(String(chat), now(), row.account, code).run();
+      await say('Connected. Results from your Zero Lux standing orders and long jobs will arrive here. Send /stop to disconnect.');
+    } else if (!priv || !talk) await say('Talking to an agent works in a private chat with this bot, not in a group. Open the link from a private chat.');
+    else {
+      // A link made on an agent's page: this chat may spend that credit on runs, and no other credit.
+      await env.DB.prepare('UPDATE routes SET tg_spend = 0, tg_agent = NULL, tg_last = NULL WHERE tg_chat = ? AND account != ?').bind(String(chat), row.account).run();
+      await env.DB.prepare('UPDATE routes SET tg_chat = ?, tg_spend = 1, tg_code = NULL, tg_code_agent = NULL, updated_at = ? WHERE account = ? AND tg_code = ?').bind(String(chat), now(), row.account, code).run();
+      await talk.chatChoose(env, chat, row.account, row.tg_code_agent);
+    }
   } else if (/^\/stop(@\w+)?$/.test(text)) {
-    await env.DB.prepare('UPDATE routes SET tg_chat = NULL, updated_at = ? WHERE tg_chat = ?').bind(now(), String(chat)).run();
-    await say('Disconnected. Nothing more will be sent here.');
+    await env.DB.prepare('UPDATE routes SET tg_chat = NULL, tg_spend = 0, tg_agent = NULL, tg_last = NULL, updated_at = ? WHERE tg_chat = ?').bind(now(), String(chat)).run();
+    await say('Disconnected. Nothing more will be sent here, and this chat can no longer spend your credit.');
   } else if (/^\/id(@\w+)?$/.test(text)) { await say(`This chat's id is ${chat}`);
-  } else if (start) await say('To connect this chat, open zerolux.fun/inbox and press Connect Telegram.');
+  } else if (priv && talk) await talk.chatUpdate(env, ctx, m).catch((e) => console.error('telegram chat failed', e?.name, String(e?.message || '').slice(0, 200)));
+  else if (start) await say('To connect this chat, open zerolux.fun/inbox and press Connect Telegram.');
   return json({ ok: true });
 }

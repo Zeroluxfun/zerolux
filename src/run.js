@@ -357,7 +357,8 @@ async function submit(env, pay, wallet, run, version) {
 }
 
 // POST /a/:id/run {input}
-// `given` is only ever passed by this Worker's own timer (src/subs.js): a payment already made out from a customer's credit.
+// `given` is only ever passed by this Worker itself (src/subs.js, src/chat.js): a payment already made out from a
+// customer's credit. `given.follow` lets such a run be a follow-up (a message in a Telegram conversation).
 export async function hire(request, env, ctx, agent, given = null) {
   // POST {"input": "..."} is the normal way in. GET ?input=... works too, for clients that can only pay a plain link.
   let body = null, raw = new Uint8Array(0); // the bytes as they arrived: a signature on the request covers exactly these (src/tap.js)
@@ -385,7 +386,7 @@ export async function hire(request, env, ctx, agent, given = null) {
   // A follow-up (src/follow.js): the request names an earlier run of this agent and carries the code that came with
   // its answer. The agent is then shown that exchange before the new request. A free sample is never a follow-up.
   let noFollow = null;
-  if ((body?.after || body?.follow) && !given && !request.headers.get('x-sample')) {
+  if ((body?.after || body?.follow) && (!given || given.follow) && !request.headers.get('x-sample')) {
     const f = await threadFor(env, agent, body.after, body.follow);
     if (f.error) noFollow = f.error; else { opts.follows = f.follows; opts.before = f.before; }
   }

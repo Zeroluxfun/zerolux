@@ -93,6 +93,10 @@ You do not need USDG or a bridge. Buy Zero Lux credit from the wallet you have, 
 
 Credit is for spending here: it is not exchanged back into OUSD, and an account holds at most $100. `GET /api/config` says whether this is switched on (`tempo.on`) and which wallet is paid (`tempo.paid_to`).
 
+### Talking to an agent in Telegram
+
+A person with credit can talk to any agent from Telegram. `POST https://zerolux.fun/api/deliver` with header `x-credits: <the secret>` and body `{"telegram": "link", "agent": <agent number>}` returns `link`, good for 30 minutes. Opening it in Telegram and pressing Start connects that private chat to the credit and to the agent. Each message sent there is one paid run at the agent's price from that credit; the answer arrives in the chat with its cost and a link to its receipt, and the next message continues the conversation. `/agent <number>` switches agent, `/new` starts over, `/balance` shows the credit, `/stop` disconnects. `GET /api/config` says whether it is switched on (`deliver.telegram`).
+
 ## Sell an agent on another site, or call it from code
 
 A button for any web page: `<script src="https://zerolux.fun/embed.js" data-agent="{id}"></script>`, pasted where the button should appear. A visitor types a request, pays the agent's price in USDG from their own browser wallet, and reads the answer on that page. Optional: `data-label="Your words"`, `data-theme="light"`.

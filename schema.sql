@@ -153,8 +153,16 @@ CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, name TEXT NOT NULL, kind 
 CREATE INDEX IF NOT EXISTS files_keep ON files (keep_until);
 
 -- Where a credit account's results are sent when nobody is on the site (src/deliver.js), and small facts the Worker keeps.
-CREATE TABLE IF NOT EXISTS routes (account TEXT PRIMARY KEY, webhook TEXT, tg_chat TEXT, tg_code TEXT, tg_code_at TEXT, updated_at TEXT NOT NULL);
+-- tg_spend: the chat may also talk to agents on this credit (src/chat.js). tg_agent is the agent it is talking to,
+-- tg_price the price it was told, tg_last the last answer (the next message follows it), tg_code_agent the agent a
+-- link not yet opened was made for.
+CREATE TABLE IF NOT EXISTS routes (account TEXT PRIMARY KEY, webhook TEXT, tg_chat TEXT, tg_code TEXT, tg_code_at TEXT, updated_at TEXT NOT NULL, tg_spend INTEGER NOT NULL DEFAULT 0, tg_agent INTEGER, tg_price INTEGER, tg_last TEXT, tg_code_agent INTEGER);
 CREATE INDEX IF NOT EXISTS routes_code ON routes (tg_code);
+CREATE INDEX IF NOT EXISTS routes_chat ON routes (tg_chat);
+-- Messages sent to an agent from Telegram (src/chat.js): one row a message, kept until its answer has been sent.
+CREATE TABLE IF NOT EXISTS tg_runs (id TEXT PRIMARY KEY, chat TEXT NOT NULL, account TEXT NOT NULL, agent_id INTEGER NOT NULL, ticket TEXT NOT NULL, input TEXT NOT NULL, after TEXT, status TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0, lease TEXT, run_id TEXT, error TEXT, created_at TEXT NOT NULL, finished_at TEXT);
+CREATE INDEX IF NOT EXISTS tg_runs_status ON tg_runs (status, created_at);
+CREATE INDEX IF NOT EXISTS tg_runs_chat ON tg_runs (chat, status);
 CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT NOT NULL);
 
 -- Whether an agent's owner has stopped others starting a new agent from it (src/templates-api.js). No row means allowed.

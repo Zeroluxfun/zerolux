@@ -34,26 +34,33 @@ function jpegSize(b) {
 const CONTROL = new RegExp('[' + String.fromCharCode(0) + '-' + String.fromCharCode(31) + String.fromCharCode(127) + '<>"\\\\/]', 'g');
 const header = (request, k, max) => { try { return decodeURIComponent(request.headers.get(k) || '').replace(CONTROL, ' ').trim().slice(0, max); } catch { return ''; } };
 
+// Keeps one file and answers {id, ...}, or {error, status} when it is not something an agent can be handed.
+// Also used for files sent to the Telegram bot (src/chat.js).
+export async function saveFile(env, { kind, name, note = null, body }) {
+  if (!body.length || body.length > 1_000_000) return { error: body.length ? 'That file is too large to send.' : 'The file was empty.', status: body.length ? 413 : 400 };
+  const id = [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join('');
+  let text = null, data = null, chars = 0;
+  if (kind === 'text') {
+    text = new TextDecoder('utf-8').decode(body);
+    if (text.includes(String.fromCharCode(0))) return { error: 'That does not look like text.', status: 400 };
+    text = text.replace(/\r\n?/g, '\n').trim().slice(0, TEXT_CHARS); chars = text.length;
+    if (!text) return { error: 'No readable text was found in that file.', status: 400 };
+  } else if (kind === 'image') {
+    const size = jpegSize(body);
+    if (!size || body.length > IMAGE_BYTES || size.w > IMAGE_SIDE || size.h > IMAGE_SIDE || !size.w || !size.h) return { error: `A picture is sent as a JPEG of at most ${IMAGE_SIDE} pixels a side.`, status: 400 };
+    data = body.buffer;
+  } else return { error: 'x-file-kind is text or image.', status: 400 };
+  await env.DB.prepare('INSERT INTO files (id, name, kind, note, size, chars, text, data, created_at, keep_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id, name, kind, note, body.length, chars, text, data, now(), later(FILE_KEEP_DAYS)).run();
+  return { id, name, kind, note, size: body.length, chars, keep_days: FILE_KEEP_DAYS };
+}
+
 export async function putFile(request, env) {
   if (Number(request.headers.get('content-length') || 0) > 1_000_000) return json({ error: 'That file is too large to send.' }, 413);
   if (!(await allow(env, 'file:' + clientKey(request), 60))) return json({ error: 'That is enough files for today.' }, 429);
   const kind = request.headers.get('x-file-kind'), name = header(request, 'x-file-name', 120) || 'file', note = header(request, 'x-file-note', 80) || null;
   const body = new Uint8Array(await request.arrayBuffer().catch(() => new ArrayBuffer(0)));
-  if (!body.length || body.length > 1_000_000) return json({ error: body.length ? 'That file is too large to send.' : 'The file was empty.' }, body.length ? 413 : 400);
-  const id = [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join('');
-  let text = null, data = null, chars = 0;
-  if (kind === 'text') {
-    text = new TextDecoder('utf-8').decode(body);
-    if (text.includes(String.fromCharCode(0))) return json({ error: 'That does not look like text.' }, 400);
-    text = text.replace(/\r\n?/g, '\n').trim().slice(0, TEXT_CHARS); chars = text.length;
-    if (!text) return json({ error: 'No readable text was found in that file.' }, 400);
-  } else if (kind === 'image') {
-    const size = jpegSize(body);
-    if (!size || body.length > IMAGE_BYTES || size.w > IMAGE_SIDE || size.h > IMAGE_SIDE || !size.w || !size.h) return json({ error: `A picture is sent as a JPEG of at most ${IMAGE_SIDE} pixels a side.` }, 400);
-    data = body.buffer;
-  } else return json({ error: 'x-file-kind is text or image.' }, 400);
-  await env.DB.prepare('INSERT INTO files (id, name, kind, note, size, chars, text, data, created_at, keep_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id, name, kind, note, body.length, chars, text, data, now(), later(FILE_KEEP_DAYS)).run();
-  return json({ id, name, kind, note, size: body.length, chars, keep_days: FILE_KEEP_DAYS });
+  const kept = await saveFile(env, { kind, name, note, body });
+  return kept.error ? json({ error: kept.error }, kept.status) : json(kept);
 }
 
 export async function fileInfo(env, id) {

@@ -819,6 +819,20 @@ async function pageAgent() {
     });
     const refresh = async () => { const c = code(); if (c) { const r = await api('/api/credits', null, { 'x-credits': c }); if (r.ok) { bal = Number(r.data.balance); hold = !!r.data.on_hold; } } draw(); };
     $('#cardbox').hidden = false;
+    // Talking to this agent in Telegram (src/chat.js): the link joins the chat that opens it to this browser's credit.
+    if (cfg.deliver?.telegram) {
+      $('#tg-row').hidden = false;
+      $('#tg-go').addEventListener('click', async () => {
+        const b = $('#tg-go'), note = $('#tg-note');
+        if (!code() && !setCode(rnd(32))) { note.textContent = 'This browser will not keep the credit code, so there is no credit for the chat to spend. Turn off private browsing and try again.'; return; }
+        b.disabled = true;
+        const r = await api('/api/deliver', { telegram: 'link', agent: A.id }, { 'x-credits': code() });
+        b.disabled = false;
+        if (!r.ok || !r.data.link) { note.textContent = r.data.error || 'Telegram could not be opened just now. Try again in a moment.'; return; }
+        note.replaceChildren(el('a', { href: r.data.link, target: '_blank', rel: 'noopener', text: 'Open Telegram and press Start' }), ` (the link is good for ${r.data.minutes} minutes). Each message you send there is one run, ${usd(A.price)} from your credit${bal >= Number(A.price) ? '' : ', so add credit above first'}. Send /stop there to disconnect. To share this agent in Telegram, send people t.me/${r.data.bot}?start=a${A.id}`);
+        draw();
+      });
+    }
     $('#card-list').replaceChildren(...cfg.card.packs.map((p) => el('button', { class: 'pill quiet sm', type: 'button', 'data-pack': p.id, text: `${usd(p.credit, 2)} of credit for $${(p.charge_cents / 100).toFixed(2)}` })));
     // Back from Stripe: the checkout is confirmed with the server, which reads it from Stripe itself.
     const q = new URLSearchParams(location.search), came = q.get('card');
