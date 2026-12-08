@@ -495,7 +495,7 @@ async function pageAgent() {
     $('#oerr').before(el('form', { class: 'stack', id: 'canhire' },
       el('p', { class: 'lbl', text: 'Units this one can hire during a run' }), el('p', { class: 'note', id: 'ch-list' }),
       el('label', {}, el('span', { text: 'Unit number' }), el('input', { id: 'ch-id', type: 'number', min: '0', step: '1', autocomplete: 'off' })),
-      el('p', { class: 'note', id: 'ch-check' }),
+      el('p', { class: 'note', text: 'Up to two hires a run, out of at most half of the run\'s budget. Customers are shown this list before they pay, so an agent you add starts being hired about 15 minutes later.' }), el('p', { class: 'note', id: 'ch-check' }),
       el('button', { class: 'pill quiet sm', id: 'ch-add', text: 'Allow it to hire this agent' }), el('button', { class: 'pill quiet sm', id: 'ch-del', type: 'button', text: 'Stop it hiring this agent' })));
     drawHire();
     // Two presses: the first shows exactly which agent this is and what allowing it means, the second sends it from the owner's wallet.
