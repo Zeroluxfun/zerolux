@@ -14,6 +14,7 @@ import { telegramOn } from './deliver.js';
 import { copyOff } from './templates-api.js';
 import { readFrom, TEMPLATES } from './templates.js';
 import { fileRoom, MAX_FILES, TEXT_CHARS, IMAGE_ROOM, FILE_KEEP_DAYS } from './files.js';
+import { AUDIO_BYTES, AUDIO_SECONDS, AUDIO_FORMATS, HEAR_RATE } from './heartext.js';
 import { storedHash } from './revise.js';
 import { publicConnections } from './connect.js';
 import { publicPaid, paidBy } from './paytools.js';
@@ -380,7 +381,7 @@ export function config(env) {
     // Templates (src/templates.js): ready-made agents to start from, listed at /api/templates.
     templates: TEMPLATES.map((t) => t.key),
     library: { max_docs: LIB_DOCS, doc_chars: LIB_DOC_CHARS, total_chars: LIB_CHARS },
-    files: { max: MAX_FILES, text_chars: TEXT_CHARS, picture_counts_as: IMAGE_ROOM, keep_days: FILE_KEEP_DAYS },
+    files: { max: MAX_FILES, text_chars: TEXT_CHARS, picture_counts_as: IMAGE_ROOM, keep_days: FILE_KEEP_DAYS, audio: { formats: AUDIO_FORMATS, part_bytes: AUDIO_BYTES, hours: AUDIO_SECONDS / 3600, usd_per_hour: Math.ceil(HEAR_RATE * 3600 / 1e4) / 100 } },
     markupBps: Number(env.MARKUP_BPS),
     // The fee on the price: agents built on or after `from` pay `bps` of each delivered run's price (half their fee rate, so less for a wallet that locked $LUX). null when no agent pays one.
     price_fee: takeFrom(env) ? { from: takeFrom(env), bps: Math.floor(Number(env.MARKUP_BPS) / 2) } : null, identity: IDENTITY, models: modelsFor(version), tools: TOOLS, tool_floor: TOOL_FLOOR,

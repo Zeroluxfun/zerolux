@@ -8,11 +8,21 @@
 //                        x-file-kind: text|image, x-file-name, x-file-note (both URL-encoded)   -> {"id", ...}
 //   GET  /api/files/:id  -> its name, kind and size. The contents are never served back.
 //
+// A recording is the one file this Worker is sent as it is (src/hear.js): a speech model writes it out, and what is
+// kept is that text.
+//
+//   POST /api/files      the sound as the body (at most 10 MB a part), with x-file-kind: audio,
+//                        x-file-format: mp3|m4a|wav|ogg|flac|webm and x-file-name   -> {"id", "key", "seconds", ...}
+//                        A later part of the same recording adds x-file-id and x-file-key (from the first answer)
+//                        and may say where it begins with x-file-at (seconds). A part with no speech in it answers
+//                        {"empty": true}.
+//
 // A request names its files by ending with one line per file: [attached file zl:<id>]. The id is 32 random hex
 // characters and is the only key to the file, so the line can travel wherever the request text goes: an ordinary run,
 // a standing order, a long job. When the agent runs, src/run.js swaps the lines for the files themselves.
 import { json, allow, clientKey } from './line.js';
 import { MAX_FILES, TEXT_CHARS, IMAGE_BYTES, IMAGE_SIDE, FILE_KEEP_DAYS, MARK } from './filetext.js';
+import { saveAudio, partKeyOk, AUDIO_BYTES } from './hear.js';
 export { MAX_FILES, TEXT_CHARS, IMAGE_BYTES, IMAGE_SIDE, FILE_KEEP_DAYS, IMAGE_ROOM, MARK, fileRoom, fileContent, base64 } from './filetext.js';
 
 const now = () => new Date().toISOString();
@@ -55,11 +65,23 @@ export async function saveFile(env, { kind, name, note = null, body }) {
 }
 
 export async function putFile(request, env) {
+  const kind = request.headers.get('x-file-kind'), name = header(request, 'x-file-name', 120) || 'file', note = header(request, 'x-file-note', 80) || null;
+  if (kind === 'audio') return putAudio(request, env, name);
   if (Number(request.headers.get('content-length') || 0) > 1_000_000) return json({ error: 'That file is too large to send.' }, 413);
   if (!(await allow(env, 'file:' + clientKey(request), 60))) return json({ error: 'That is enough files for today.' }, 429);
-  const kind = request.headers.get('x-file-kind'), name = header(request, 'x-file-name', 120) || 'file', note = header(request, 'x-file-note', 80) || null;
   const body = new Uint8Array(await request.arrayBuffer().catch(() => new ArrayBuffer(0)));
   const kept = await saveFile(env, { kind, name, note, body });
+  return kept.error ? json({ error: kept.error }, kept.status) : json(kept);
+}
+
+// One part of a recording (src/hear.js). Parts are counted by the seconds of sound in them, not as files.
+async function putAudio(request, env, name) {
+  if (Number(request.headers.get('content-length') || 0) > AUDIO_BYTES) return json({ error: 'That recording is too large to send in one piece.' }, 413);
+  if (!(await allow(env, 'sound:' + clientKey(request), 400))) return json({ error: 'That is enough recordings for today.' }, 429);
+  const id = request.headers.get('x-file-id') || null, at = request.headers.get('x-file-at');
+  if (id && !(await partKeyOk(env, id, request.headers.get('x-file-key')))) return json({ error: 'A later part of a recording needs x-file-id and x-file-key, as the first part\'s answer gave them.' }, 403);
+  const body = new Uint8Array(await request.arrayBuffer().catch(() => new ArrayBuffer(0)));
+  const kept = await saveAudio(env, { name, format: String(request.headers.get('x-file-format') || '').toLowerCase(), body, who: 'hear:' + clientKey(request), id, at: at == null || at === '' ? null : Number(at) });
   return kept.error ? json({ error: kept.error }, kept.status) : json(kept);
 }
 
@@ -80,7 +102,7 @@ export async function attachments(env, input) {
   const ids = [...new Set([...input.matchAll(MARK)].map((m) => m[1]))].slice(0, MAX_FILES);
   if (!ids.length) return { text: input, files: [] };
   const t = now();
-  const rows = await Promise.all(ids.map((id) => env.DB.prepare('SELECT name, kind, note, text, data FROM files WHERE id = ? AND keep_until > ?').bind(id, t).first()));
+  const rows = await Promise.all(ids.map((id) => env.DB.prepare('SELECT id, name, kind, note, text, data, cost, charged FROM files WHERE id = ? AND keep_until > ?').bind(id, t).first()));
   return { text: input.replace(MARK, '').trim(), files: rows.map((r) => r || { missing: true }) };
 }
 

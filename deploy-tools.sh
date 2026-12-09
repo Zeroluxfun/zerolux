@@ -42,6 +42,10 @@ add "CREATE INDEX IF NOT EXISTS job_steps_job ON job_steps (job_id, seq)"
 # Files a customer attaches to a request.
 add "CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, note TEXT, size INTEGER NOT NULL, chars INTEGER NOT NULL DEFAULT 0, text TEXT, data BLOB, created_at TEXT NOT NULL, keep_until TEXT NOT NULL)"
 add "CREATE INDEX IF NOT EXISTS files_keep ON files (keep_until)"
+# Recordings (src/hear.js): what writing one out cost, how long it is, and the run that paid for it.
+add "ALTER TABLE files ADD COLUMN cost INTEGER NOT NULL DEFAULT 0"
+add "ALTER TABLE files ADD COLUMN secs REAL NOT NULL DEFAULT 0"
+add "ALTER TABLE files ADD COLUMN charged TEXT"
 # Where results are sent: a webhook or Telegram, per credit account.
 add "CREATE TABLE IF NOT EXISTS routes (account TEXT PRIMARY KEY, webhook TEXT, tg_chat TEXT, tg_code TEXT, tg_code_at TEXT, updated_at TEXT NOT NULL)"
 add "CREATE INDEX IF NOT EXISTS routes_code ON routes (tg_code)"

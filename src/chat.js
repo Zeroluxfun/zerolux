@@ -26,6 +26,7 @@ import { hire } from './run.js';
 import { findAgent } from './api.js';
 import { withReview } from './reviews.js';
 import { saveFile, IMAGE_BYTES, IMAGE_SIDE } from './files.js';
+import { saveAudio, formatOf, AUDIO_BYTES } from './hear.js';
 import { threadFor, followToken } from './follow.js';
 import { tg, tgFile, tgFiles, telegramOn } from './deliver.js';
 
@@ -92,11 +93,14 @@ export async function chatUpdate(env, ctx, m) {
       + '\n\n/new starts a fresh conversation\n/agent and a number switches agent\n/balance shows your credit\n/stop disconnects this chat');
   }
 
-  // Anything else is work for the agent: text, a photo, or a plain text file, with or without words.
+  // Anything else is work for the agent: text, a voice message, a photo, a recording or a plain text file, with or
+  // without words.
   const words = String(m.text || m.caption || '').trim().slice(0, 12_000);
   const photo = Array.isArray(m.photo) ? m.photo.filter((p) => p.width <= IMAGE_SIDE && p.height <= IMAGE_SIDE && !(p.file_size > IMAGE_BYTES)).pop() : null;
-  const doc = m.document || null;
-  if (!words && !photo && !doc) return r ? send(env, chat, 'Send your request as text. A photo or a plain text file can come with it.') : send(env, chat, HOW);
+  // A voice message, a sound file, or a file whose type or name says it is sound (src/hear.js).
+  const sound = m.voice || m.audio || (m.document && formatOf(m.document.mime_type, m.document.file_name) ? m.document : null);
+  const doc = sound ? null : m.document || null;
+  if (!words && !photo && !doc && !sound) return r ? send(env, chat, 'Send your request as text or as a voice message. A photo, a recording or a plain text file can come with it.') : send(env, chat, HOW);
   if (!r) return send(env, chat, HOW);
   if (r.tg_agent == null) return send(env, chat, 'Choose who to talk to first: send /agent and an agent\'s number, or press "Chat in Telegram" on an agent\'s page.');
   // Telegram sends a message again when it was slow to be told it arrived. The copy is not a new message.
@@ -114,10 +118,23 @@ export async function chatUpdate(env, ctx, m) {
 
   // A file is kept the way a file attached on the site is (src/files.js), and named at the end of the request.
   let input = words;
-  if (photo || doc) {
+  if (sound) {
+    // A voice message is written out and is the request itself; a long one, or a recording, goes in as a file.
+    const format = m.voice ? 'ogg' : formatOf(sound.mime_type, sound.file_name);
+    if (!format) return send(env, chat, `Here an agent can be sent a recording as MP3, M4A, WAV, OGG, FLAC or WebM. For anything else, use ${SITE}/a/${agent.id}. Nothing was charged.`);
+    const body = await tgFile(env, sound.file_id, AUDIO_BYTES);
+    if (!body) return send(env, chat, `That recording is too large to send here: 10 MB at most. A longer one can be attached at ${SITE}/a/${agent.id}. Nothing was charged.`);
+    await tg(env, 'sendChatAction', { chat_id: chat, action: 'typing' });
+    const name = String(sound.file_name || (m.voice ? 'voice message.ogg' : 'recording.' + format)).replace(/[<>"\\/]/g, ' ').slice(0, 120);
+    const kept = await saveAudio(env, { name, format, body, who: 'hear:tg:' + r.account.slice(0, 24), spoken: !!m.voice });
+    if (kept.error) return send(env, chat, `${kept.error} Nothing was charged.`);
+    if (kept.empty) return send(env, chat, 'No speech was found in that recording. Nothing was charged.');
+    if (kept.said) { input = `${words}\n\n${kept.said}`.trim(); await send(env, chat, `Heard: "${kept.said}"`); }
+    else input = `${words}\n[attached file zl:${kept.id}]`.trim();
+  } else if (photo || doc) {
     const isPicture = !!photo || doc.mime_type === 'image/jpeg';
     const isText = !isPicture && (String(doc.mime_type || '').startsWith('text/') || doc.mime_type === 'application/json' || TEXT_FILE.test(String(doc.file_name || '')));
-    if (!isPicture && !isText) return send(env, chat, `Here an agent can be sent a photo or a plain text file (txt, csv, md, json). For a PDF, a Word or an Excel file, use ${SITE}/a/${agent.id}. Nothing was charged.`);
+    if (!isPicture && !isText) return send(env, chat, `Here an agent can be sent a photo, a recording or a plain text file (txt, csv, md, json). For a PDF, a Word or an Excel file, use ${SITE}/a/${agent.id}. Nothing was charged.`);
     const body = await tgFile(env, (photo || doc).file_id, isPicture ? IMAGE_BYTES : 1_000_000);
     const kept = body ? await saveFile(env, { kind: isPicture ? 'image' : 'text', name: String(doc?.file_name || 'photo.jpg').replace(/[<>"\\/]/g, ' ').slice(0, 120), body }) : { error: 'That file is too large to send.' };
     if (kept.error) return send(env, chat, `${kept.error}${isPicture ? ' Send it as a photo rather than as a file.' : ''} Nothing was charged.`);

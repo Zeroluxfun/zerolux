@@ -274,7 +274,7 @@ async function pageAgent() {
       b.disabled = true; note.textContent = 'Reading ' + file.name + '…';
       try {
         const got = await (await import('/attach.js')).readFile(file, { limit: LB.doc_chars + 1 });
-        if (got.kind !== 'text') throw new Error('A library takes documents, not pictures.');
+        if (got.kind !== 'text') throw new Error('A library takes documents, not pictures or recordings.');
         if (got.text.trim().length > LB.doc_chars) throw new Error(file.name + ' has more than ' + lnum(LB.doc_chars) + ' characters of text. Split it in two.');
         note.textContent = 'Sending ' + file.name + '…';
         const res = await fetch('/api/library', { method: 'POST', body: got.text, headers: { 'content-type': 'text/plain; charset=utf-8', 'x-file-name': encodeURIComponent((file.name || 'document').slice(0, 80)) } }).catch(() => null);
@@ -635,7 +635,7 @@ async function pageAgent() {
     const drawFiles = () => {
       $('#file-list').replaceChildren(...files.map((f) => el('span', { class: 'chip' }, f.name + (f.note ? ' · ' + f.note : '') + (f.kind === 'text' ? ' · ' + num(f.chars) + ' characters' : ''), el('button', { class: 'chipx', type: 'button', 'aria-label': 'Remove ' + f.name, text: '×', onclick: () => { files.splice(files.indexOf(f), 1); drawFiles(); } }))));
       const used = files.reduce((n, f) => n + (f.kind === 'image' ? FL.picture_counts_as : f.chars), 0);
-      $('#file-note').textContent = !files.length ? `Up to ${FL.max} files: PDF, Word, Excel, text, CSV or pictures. A file is read in your browser; only its text, or a scaled-down picture, is sent, and it is deleted after ${FL.keep_days} days.`
+      $('#file-note').textContent = !files.length ? `Up to ${FL.max} files: PDF, Word, Excel, text, CSV, pictures or recordings. A file is read in your browser; only its text, or a scaled-down picture, is sent, and it is deleted after ${FL.keep_days} days.` + (FL.audio ? ` A recording is sent to be written out by a speech model, and only that text is kept. It costs about $${FL.audio.usd_per_hour.toFixed(2)} an hour of sound, taken from the run that reads it.` : '')
         : used > room ? `These come to about ${num(used)} characters. One run of this agent reads about the first ${num(room)}, so the end will be left out.`
           : `One run of this agent reads up to about ${num(room)} characters of files. These fit.`;
       $('#file-add').disabled = files.length >= FL.max;
@@ -643,11 +643,14 @@ async function pageAgent() {
     $('#file-add').addEventListener('click', () => $('#file-pick').click());
     $('#file-pick').addEventListener('change', async () => {
       const picked = [...$('#file-pick').files]; $('#file-pick').value = '';
+      const wrong = []; // what went wrong with each file that could not be attached, said together at the end
       for (const file of picked) {
-        if (files.length >= FL.max) { say(`A request carries at most ${FL.max} files.`); break; }
+        if (files.length >= FL.max) { wrong.push(`A request carries at most ${FL.max} files.`); break; }
         $('#file-add').disabled = true; $('#file-note').textContent = 'Reading ' + file.name + '…';
-        try { const f = await (await import('/attach.js')).attach(file); files.push(f); say(f.cut ? 'Only the first part of ' + f.name + ' was kept: it is very long.' : '', 'ok'); } catch (x) { say((x && x.message) || 'That file could not be read.'); }
+        const said = (i, n) => { $('#file-note').textContent = !n ? 'Opening ' + file.name + '…' : n === 1 ? 'Listening to ' + file.name + '…' : `Listening to ${file.name}: part ${i} of ${n}…`; };
+        try { const f = await (await import('/attach.js')).attach(file, { said }); files.push(f); if (f.cut) wrong.push('Only the first part of ' + f.name + ' was kept: it is very long.'); } catch (x) { wrong.push((picked.length > 1 ? file.name + ': ' : '') + ((x && x.message) || 'That file could not be read.')); }
       }
+      say(wrong.join(' '), wrong.length ? undefined : 'ok');
       drawFiles();
     });
     drawFiles();

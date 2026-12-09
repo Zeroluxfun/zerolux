@@ -23,6 +23,7 @@ export function fileContent(att, room) {
   const pics = []; let left = room;
   for (const f of att.files) {
     if (f.missing) { text += '\n\n(One attached file could not be found; it may have expired. Say so in your answer.)'; continue; }
+    if (f.dear) { text += `\n\n(The recording "${String(f.name).replace(/["<>]/g, '')}" was left out: this run's budget does not stretch to having it written out. Say so in your answer.)`; continue; }
     const name = String(f.name).replace(/["<>]/g, ''), about = f.note ? ` about="${String(f.note).replace(/["<>]/g, '')}"` : '';
     if (f.kind === 'image') {
       if (left >= IMAGE_ROOM && f.data) { left -= IMAGE_ROOM; pics.push(f); text += `\n\n<file name="${name}">(a picture: it follows this message)</file>`; }

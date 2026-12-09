@@ -172,7 +172,7 @@ CREATE INDEX IF NOT EXISTS job_steps_job ON job_steps (job_id, seq);
 
 -- Files a customer attached to a request: the text their browser read out of a document, or a small JPEG. The id is
 -- the only key. Deleted once keep_until has passed. See src/files.js.
-CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, note TEXT, size INTEGER NOT NULL, chars INTEGER NOT NULL DEFAULT 0, text TEXT, data BLOB, created_at TEXT NOT NULL, keep_until TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, note TEXT, size INTEGER NOT NULL, chars INTEGER NOT NULL DEFAULT 0, text TEXT, data BLOB, created_at TEXT NOT NULL, keep_until TEXT NOT NULL, cost INTEGER NOT NULL DEFAULT 0, secs REAL NOT NULL DEFAULT 0, charged TEXT);
 CREATE INDEX IF NOT EXISTS files_keep ON files (keep_until);
 
 -- Where a credit account's results are sent when nobody is on the site (src/deliver.js), and small facts the Worker keeps.
