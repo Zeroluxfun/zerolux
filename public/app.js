@@ -254,7 +254,41 @@ async function pageAgent() {
     const add = $('#e-addskill'); if (add) add.hidden = eSkills.length >= 6;
   };
   $('#e-addskill')?.addEventListener('click', () => { eSkills.push({ name: '', description: '', body: '' }); skillsTouched = true; drawSkills(); });
+  // The owner's library (src/library.js): documents the agent has, and ones just sent that the next save will add.
+  let eLib = [], libTouched = false, LB = { max_docs: 12, doc_chars: 1_000_000, total_chars: 4_000_000 };
+  const lnum = (n) => Number(n).toLocaleString('en-US');
+  const pagesOf = (chars) => { const n = Math.max(1, Math.round(Number(chars) / 3000)); return 'about ' + lnum(n) + (n === 1 ? ' page' : ' pages'); };
+  const drawLib = () => {
+    const box = $('#e-library'); if (!box) return;
+    box.replaceChildren(...eLib.map((d, i) => el('div', { class: 'row', style: 'justify-content:space-between;align-items:center;gap:12px' },
+      el('span', { class: 'note', text: d.name + ' · ' + pagesOf(d.chars) + (d.key ? ' · added when you save' : '') }),
+      el('button', { type: 'button', class: 'pill quiet sm', text: 'Remove', onclick: () => { eLib.splice(i, 1); libTouched = eDirty = true; drawLib(); } }))));
+    const add = $('#e-addlib'); if (add) add.disabled = eLib.length >= LB.max_docs;
+  };
+  $('#e-addlib')?.addEventListener('click', () => $('#e-libpick').click());
+  $('#e-libpick')?.addEventListener('change', async () => {
+    const picked = [...$('#e-libpick').files], note = $('#e-libnote'), was = note.textContent, b = $('#e-addlib'); $('#e-libpick').value = '';
+    let said = '';
+    for (const file of picked) {
+      if (eLib.length >= LB.max_docs) { said = 'A library holds at most ' + LB.max_docs + ' documents.'; break; }
+      b.disabled = true; note.textContent = 'Reading ' + file.name + '…';
+      try {
+        const got = await (await import('/attach.js')).readFile(file, { limit: LB.doc_chars + 1 });
+        if (got.kind !== 'text') throw new Error('A library takes documents, not pictures.');
+        if (got.text.trim().length > LB.doc_chars) throw new Error(file.name + ' has more than ' + lnum(LB.doc_chars) + ' characters of text. Split it in two.');
+        note.textContent = 'Sending ' + file.name + '…';
+        const res = await fetch('/api/library', { method: 'POST', body: got.text, headers: { 'content-type': 'text/plain; charset=utf-8', 'x-file-name': encodeURIComponent((file.name || 'document').slice(0, 80)) } }).catch(() => null);
+        const data = res ? await res.json().catch(() => ({})) : {};
+        if (!res || !res.ok) throw new Error(data.error || 'The document could not be sent. Check your connection and try again.');
+        if (eLib.some((d) => d.sha256 === data.sha256)) throw new Error(data.name + ' is already in the library.');
+        eLib.push({ key: data.key, name: data.name, sha256: data.sha256, chars: data.chars, passages: data.passages }); libTouched = eDirty = true;
+      } catch (x) { said = (x && x.message) || 'That file could not be read.'; }
+    }
+    note.textContent = was; drawLib();
+    const e = $('#eerr'); if (e) { e.className = said ? 'err' : 'ok'; e.textContent = said || (libTouched ? 'Press Save changes to add the new documents to the agent.' : ''); }
+  });
   const cfg = await config();
+  if (cfg.library) LB = cfg.library;
   const tx = (h) => el('a', { href: cfg.explorer + '/tx/' + h, target: '_blank', rel: 'noopener', text: short(h) });
   const addr = (a) => el('a', { href: cfg.explorer + '/address/' + a, target: '_blank', rel: 'noopener', text: a });
   let A;
@@ -310,6 +344,7 @@ async function pageAgent() {
   function drawRevise() {
     if (!$('#revise') || eDirty) return;
     eSkills = (A.skills || []).map((k) => ({ ...k })); skillsTouched = false; drawSkills();
+    eLib = (A.library || []).map((d) => ({ ...d })); libTouched = false; drawLib();
     if ($('#e-learn')) $('#e-learn').checked = !!A.learns;
     $('#e-name').value = A.name; $('#e-hint').value = A.input_hint || ''; $('#e-instr').value = A.instructions; $('#e-price').value = (Number(A.price) / 1e6).toFixed(2); $('#e-price').max = A.version >= 3 ? '10' : '2';
     eModel = A.model_key; eTools = new Set(A.tools);
@@ -355,7 +390,7 @@ async function pageAgent() {
     A = r.data.agent; const s = A.stats || {};
     document.title = A.name + ' · Zero Lux';
     $('#name').textContent = A.name; $('#tag').textContent = A.tagline || A.job;
-    $('#chips').replaceChildren(el('span', { class: 'chip hot', text: usd(A.price) + ' a call in USDG' }), el('span', { class: 'chip', text: A.model + ' model' }), ...(A.harness ? [el('span', { class: 'chip', text: 'New harness' })] : []), ...(A.guard ? [el('a', { class: 'chip', href: '/guard/' + A.guard.address, text: 'Quantum-safe owner' })] : []), ...(A.learns ? [el('span', { class: 'chip', text: (A.own_skills || []).length ? 'Has written ' + A.own_skills.length + (A.own_skills.length === 1 ? ' skill' : ' skills') + ' for itself' : 'Learns from its runs' })] : []), ...(A.test_score && A.test_score.checked ? [el('span', { class: 'chip', text: 'Passes ' + A.test_score.passed + ' of ' + A.test_score.of + ' of its tests' })] : []), ...(A.fee_discount ? [el('span', { class: 'chip', text: 'Fee ' + A.fee_bps / 100 + '% · built with $LUX locked' })] : []), ...(A.price_fee_bps ? [el('span', { class: 'chip', text: A.price_fee_bps / 100 + '% of price to Zero Lux' })] : []), ...A.tools.map((t) => el('span', { class: 'chip', text: cfg.tools[t] })), ...(A.identity ? [el('span', { class: 'chip', text: 'ERC-8004 #' + A.identity })] : []), ...(A.connections || []).map((c) => el('span', { class: 'chip', text: 'Own tools: ' + c.name + ' · ' + c.tools.length })), ...(A.revision > 1 ? [el('span', { class: 'chip', text: 'Version ' + A.revision })] : []), ...(A.status !== 'live' ? [el('span', { class: 'chip', text: 'Off the line' })] : []));
+    $('#chips').replaceChildren(el('span', { class: 'chip hot', text: usd(A.price) + ' a call in USDG' }), el('span', { class: 'chip', text: A.model + ' model' }), ...(A.harness ? [el('span', { class: 'chip', text: 'New harness' })] : []), ...((A.library || []).length ? [el('span', { class: 'chip', text: 'Answers from ' + (A.library.length === 1 ? 'its owner\'s document' : A.library.length + ' of its owner\'s documents') })] : []), ...(A.guard ? [el('a', { class: 'chip', href: '/guard/' + A.guard.address, text: 'Quantum-safe owner' })] : []), ...(A.learns ? [el('span', { class: 'chip', text: (A.own_skills || []).length ? 'Has written ' + A.own_skills.length + (A.own_skills.length === 1 ? ' skill' : ' skills') + ' for itself' : 'Learns from its runs' })] : []), ...(A.test_score && A.test_score.checked ? [el('span', { class: 'chip', text: 'Passes ' + A.test_score.passed + ' of ' + A.test_score.of + ' of its tests' })] : []), ...(A.fee_discount ? [el('span', { class: 'chip', text: 'Fee ' + A.fee_bps / 100 + '% · built with $LUX locked' })] : []), ...(A.price_fee_bps ? [el('span', { class: 'chip', text: A.price_fee_bps / 100 + '% of price to Zero Lux' })] : []), ...A.tools.map((t) => el('span', { class: 'chip', text: cfg.tools[t] })), ...(A.identity ? [el('span', { class: 'chip', text: 'ERC-8004 #' + A.identity })] : []), ...(A.connections || []).map((c) => el('span', { class: 'chip', text: 'Own tools: ' + c.name + ' · ' + c.tools.length })), ...(A.revision > 1 ? [el('span', { class: 'chip', text: 'Version ' + A.revision })] : []), ...(A.status !== 'live' ? [el('span', { class: 'chip', text: 'Off the line' })] : []));
     if (A.rating?.count) $('#chips').prepend(el('span', { class: 'chip hot', text: stars(A.rating) + (A.rating.count === 1 ? ' review' : ' reviews') }));
     if (A.free_sample) $('#chips').append(el('span', { class: 'chip', text: 'Free sample' }));
     if (A.verified_only) $('#chips').append(el('span', { class: 'chip hot', text: 'Verified agents only' }));
@@ -446,6 +481,8 @@ async function pageAgent() {
     $('#own-view')?.replaceChildren(...(A.learns ? [el('p', { class: 'lbl', text: 'Skills it wrote for itself from its own runs' }), ...(wrote.length ? wrote.map(ownRow) : [el('p', { class: 'note', text: 'None yet. It writes one after a job that took real work, and improves it when it uses it again.' })])] : []));
     // Its skills: what each is for, and what it says when opened.
     $('#skills-view').replaceChildren(...((A.skills || []).length ? [el('p', { class: 'lbl', text: 'Skills it opens when a job calls for them' }), ...A.skills.map((k) => el('details', {}, el('summary', { class: 'note', text: k.name + ': ' + k.description }), el('pre', { style: 'margin-top:8px;max-height:260px;overflow:auto', text: k.body || '' })))] : []));
+    // Its library: the documents it answers from. Their text is not shown here.
+    $('#library-view')?.replaceChildren(...((A.library || []).length ? [el('p', { class: 'lbl', text: 'Documents it answers from' }), ...A.library.map((d) => el('p', { class: 'note', title: 'SHA-256 of its text: ' + d.sha256, text: d.name + ' · ' + pagesOf(d.chars) }))] : []));
     if ($('#copy-go')) { $('#copy-go').hidden = $('#copy-note').hidden = !A.copyable; $('#copy-go').href = '/create?from=' + id; }
     if ($('#copyform') && !$('#copyform').dataset.touched) $('#cp-on').checked = A.copy_allowed !== false;
     // Its owner can change what it does. Say which version this is, and link every version it has had.
@@ -1125,6 +1162,8 @@ async function pageAgent() {
         // Skills are sent only when one was touched. A box holding a whole SKILL.md is sent as it is and read on the other side.
         if ($('#e-learn')) want.learn = $('#e-learn').checked;
         if (skillsTouched) want.skills = eSkills.filter((k) => (k.name || k.description || k.body || '').trim()).map((k) => (!k.name.trim() && !k.description.trim() && k.body.trim().startsWith('---') ? { text: k.body } : { name: k.name, description: k.description, body: k.body }));
+        // The library, likewise: a document the agent has is named by its fingerprint, a new one by the key its upload came back with.
+        if (libTouched) want.library = eLib.map((d) => (d.key ? { key: d.key, name: d.name } : { sha256: d.sha256 }));
         // Connections are sent only when a row was touched; otherwise they stay exactly as they are. The first step asks
         // each server for its tools; the second sends back the list that came from it, so what is signed is what is saved.
         const rows = eConns.map((c) => ({ ...c }));
@@ -1144,7 +1183,7 @@ async function pageAgent() {
         b.replaceChildren(el('span', { class: 'spin' }), ' Saving…');
         const r = await api(path, { ...want, ...(cDirty ? { connections: (P.spec.connections || []).map((c, i) => ({ ...c, ...(rows[i]?.secret ? { secret: rows[i].secret } : {}) })) } : {}), ...(xDirty ? { paid: P.spec.paid || [] } : {}), revision: P.revision, time: P.time, signature });
         if (!r.ok) throw new Error(r.data.error || 'That did not go through. Try again.');
-        eDirty = cDirty = xDirty = false; await load(true);
+        eDirty = cDirty = xDirty = false; libTouched = false; await load(true);
         esay('Saved as version ' + r.data.revision + '. New runs use it from now.' + (r.data.note ? ' ' + r.data.note : ''), 'ok');
       } catch (x) { esay(explain(x)); }
       b.disabled = false; b.textContent = 'Save changes';

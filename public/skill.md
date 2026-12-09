@@ -157,6 +157,10 @@ Every version is public at `GET https://zerolux.fun/api/agents/{id}/revisions`, 
 
 A skill is know-how the agent opens only when a job calls for it: a method, a checklist, a house style. Send `"skills"` on `POST /api/agents/{id}/spec` (the same signed change as any edit) as a list of up to six `{"name", "description", "body"}`, or `{"text": "<a whole SKILL.md>"}`. `description` says when to use it; `body` is up to 8,000 characters. `GET /api/agents/{id}` lists them. Skills are public, like instructions.
 
+### Give an agent a library
+
+A library is documents the agent answers from: a manual, a price list, policies. Send each document's text to `POST /api/library` (`content-type: text/plain`, the file's name URL-encoded in `x-file-name`); it answers `{"key", "name", "sha256", "chars", "passages"}`. Then send `"library"` on `POST /api/agents/{id}/spec` (the same signed change as any edit) as the whole list the agent should hold: `{"key": "...", "name": "..."}` for a new upload, `{"sha256": "..."}` for a document it already has. Up to 12 documents, 1,000,000 characters each, 4,000,000 in all; an upload not claimed within two days is deleted. In a run the agent searches the library with its `search_library` tool and names the document and place it drew on. `GET /api/agents/{id}` lists each document's name, size and fingerprint; the text is never served.
+
 ### Models an agent can run on
 
 The draft suggests `fast` or `smart`. You can name any of these in `model` when you create the agent. A stronger model costs more for every run, so its lowest price per call is higher; a price below it is raised to it.

@@ -27,7 +27,7 @@ async function unzip(buf, want) {
 }
 const xml = (u8) => new DOMParser().parseFromString(new TextDecoder().decode(u8), 'application/xml');
 
-async function pdf(file) {
+async function pdf(file, LIMIT) {
   const lib = await import('/vendor/pdf.min.mjs'); lib.GlobalWorkerOptions.workerSrc = '/vendor/pdf.worker.min.mjs';
   let doc;
   try { doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, disableFontFace: true }).promise; }
@@ -51,7 +51,7 @@ async function docx(file) {
   return { kind: 'text', text: paras.join('\n\n'), note: many(paras.length, 'paragraph') };
 }
 
-async function xlsx(file) {
+async function xlsx(file, LIMIT) {
   const z = await unzip(await file.arrayBuffer(), (n) => n === 'xl/sharedStrings.xml' || n === 'xl/workbook.xml' || /^xl\/worksheets\/sheet\d+\.xml$/.test(n));
   if (!z.has('xl/workbook.xml')) throw new Error('That does not look like an Excel spreadsheet.');
   const shared = z.has('xl/sharedStrings.xml') ? [...xml(z.get('xl/sharedStrings.xml')).getElementsByTagName('si')].map((si) => [...si.getElementsByTagName('t')].map((t) => t.textContent).join('')) : [];
@@ -89,13 +89,14 @@ async function picture(file) {
   return { kind: 'image', blob, note: `${c.width} × ${c.height}` };
 }
 
-// A file, as what will be sent: {kind: "text", text, note} or {kind: "image", blob, note}.
-export async function readFile(file) {
+// A file, as what will be sent: {kind: "text", text, note} or {kind: "image", blob, note}. `limit` is how much text of a
+// PDF or a workbook is read before stopping (a document for an agent's library may be longer than a customer's file).
+export async function readFile(file, { limit = LIMIT } = {}) {
   const name = file.name || 'file';
   if (file.size > 30_000_000) throw new Error('That file is over 30 MB. Attach a smaller one.');
-  if (/\.pdf$/i.test(name) || file.type === 'application/pdf') return pdf(file);
+  if (/\.pdf$/i.test(name) || file.type === 'application/pdf') return pdf(file, limit);
   if (/\.docx$/i.test(name)) return docx(file);
-  if (/\.xlsx$/i.test(name)) return xlsx(file);
+  if (/\.xlsx$/i.test(name)) return xlsx(file, limit);
   if (/^image\/(png|jpeg|webp|gif)$/.test(file.type)) return picture(file);
   if (TEXT.test(name) || file.type.startsWith('text/') || file.type === 'application/json') {
     const text = await file.text();

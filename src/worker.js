@@ -17,6 +17,7 @@ import { createSub, listSubs, changeSub, subsTick } from './subs.js';
 import { withReview, postReview, hideReview } from './reviews.js';
 import { createJob, listJobs, getJob, changeJob, jobsTick } from './jobs.js';
 import { putFile, fileInfo, filesTick } from './files.js';
+import { putDoc, libraryTick } from './library.js';
 import { getDeliver, setDeliver, telegramHook, telegramReady } from './deliver.js';
 import { chatTick, chatUpdate, chatChoose } from './chat.js';
 import { listShops, getShop, nameShop, removeShop } from './shops.js';
@@ -86,7 +87,7 @@ async function routeProduct(request, env, ctx, url) {
   const m = p.match(/^\/a\/(\d{1,9})(\/run)?$/);
   const rvw = p.match(/^\/api\/runs\/(0x[0-9a-f]{64})\/review$/);
   const shopPage = p.match(/^\/s\/([a-z0-9-]{3,30}|0x[0-9a-f]{40})$/);
-  const isProduct = p.startsWith('/api/images/') || p.startsWith('/api/out/') || p.startsWith('/api/tx/') || p.startsWith('/api/limit-orders') || /^\/t\/[0-9a-f]{32}$/.test(p) || p === '/api/line' || p === '/api/templates' || p === '/api/drafts' || p.startsWith('/api/shelf') || p.startsWith('/api/shops') || shopPage || p === '/shop' || p === '/shop.html' || p.startsWith('/api/agents') || p.startsWith('/api/runs/') || p === '/api/config' || p === '/api/status' || p.startsWith('/api/credits') || p.startsWith('/api/subs') || p.startsWith('/api/jobs') || p.startsWith('/api/files') || p === '/api/deliver' || p === '/api/telegram/hook' || p === '/api/stripe/webhook' || p.startsWith('/api/lock/') || p.startsWith('/api/owners/') || p.startsWith('/api/proofs') || p.startsWith('/api/guards') || /^\/r\/0x[0-9a-fA-F]{64}$/.test(p) || p === '/run' || p === '/run.html' || p === '/guard' || p === '/guard.html' || /^\/guard\/0x[0-9a-fA-F]{40}$/.test(p) || p === '/guardlib.js' || p === '/guard.js' || p === '/api/verify' || /^\/p\/0x[0-9a-fA-F]{64}$/.test(p) || p === '/proof' || p === '/proof.html' || p === '/verify.html' || p.startsWith('/card/') || p === '/mcp' || p === '/skill.md' || p in PAGES || m || ['/create.html', '/floor.html', '/agent.html', '/connect.html', '/docs.html', '/roadmap.html', '/security.html', '/factory.html', '/lock.html', '/pay.html', '/dashboard.html', '/inbox.html', '/job.html', '/tools.html', '/status.html', '/orders.html', '/pay.js', '/factory.js', '/vendor/three.module.min.js', '/agent', '/app.js', '/app.css'].includes(p);
+  const isProduct = p.startsWith('/api/images/') || p.startsWith('/api/out/') || p.startsWith('/api/tx/') || p.startsWith('/api/limit-orders') || /^\/t\/[0-9a-f]{32}$/.test(p) || p === '/api/line' || p === '/api/templates' || p === '/api/drafts' || p.startsWith('/api/shelf') || p.startsWith('/api/shops') || shopPage || p === '/shop' || p === '/shop.html' || p.startsWith('/api/agents') || p.startsWith('/api/runs/') || p === '/api/config' || p === '/api/status' || p.startsWith('/api/credits') || p.startsWith('/api/subs') || p.startsWith('/api/jobs') || p.startsWith('/api/files') || p === '/api/library' || p === '/api/deliver' || p === '/api/telegram/hook' || p === '/api/stripe/webhook' || p.startsWith('/api/lock/') || p.startsWith('/api/owners/') || p.startsWith('/api/proofs') || p.startsWith('/api/guards') || /^\/r\/0x[0-9a-fA-F]{64}$/.test(p) || p === '/run' || p === '/run.html' || p === '/guard' || p === '/guard.html' || /^\/guard\/0x[0-9a-fA-F]{40}$/.test(p) || p === '/guardlib.js' || p === '/guard.js' || p === '/api/verify' || /^\/p\/0x[0-9a-fA-F]{64}$/.test(p) || p === '/proof' || p === '/proof.html' || p === '/verify.html' || p.startsWith('/card/') || p === '/mcp' || p === '/skill.md' || p in PAGES || m || ['/create.html', '/floor.html', '/agent.html', '/connect.html', '/docs.html', '/roadmap.html', '/security.html', '/factory.html', '/lock.html', '/pay.html', '/dashboard.html', '/inbox.html', '/job.html', '/tools.html', '/status.html', '/orders.html', '/pay.js', '/factory.js', '/vendor/three.module.min.js', '/agent', '/app.js', '/app.css'].includes(p);
   if (!isProduct) return null;
   // An agent's identity card is public from the moment its on-chain identity points at it.
   if (env.PRODUCT !== 'on' && !p.startsWith('/card/')) {
@@ -164,6 +165,7 @@ async function routeProduct(request, env, ctx, url) {
     if (p === '/api/deliver') return request.method === 'POST' ? setDeliver(request, env) : request.method === 'GET' ? getDeliver(request, env) : new Response(null, { status: 405, headers: { allow: 'GET, POST' } });
     if (p === '/api/telegram/hook') return request.method === 'POST' ? telegramHook(request, env, ctx, { chatUpdate, chatChoose }) : new Response(null, { status: 405, headers: { allow: 'POST' } });
     // Files a customer attaches to a request: read in their browser, sent here as text or a small JPEG.
+    if (p === '/api/library') return request.method === 'POST' ? putDoc(request, env) : new Response(null, { status: 405, headers: { allow: 'POST' } });
     if (p === '/api/files') return request.method === 'POST' ? putFile(request, env) : new Response(null, { status: 405, headers: { allow: 'POST' } });
     const fl = p.match(/^\/api\/files\/([0-9a-f]{32})$/);
     if (fl) return request.method === 'GET' ? fileInfo(env, fl[1]) : new Response(null, { status: 405, headers: { allow: 'GET' } });
@@ -322,6 +324,7 @@ export default {
     if (env.FACTORY) ctx.waitUntil(subsTick(env, ctx).catch((e) => console.error('standing orders failed', e?.name)));
     if (env.FACTORY) ctx.waitUntil(jobsTick(env).catch((e) => console.error('long jobs failed', e?.name)));
     if (env.FACTORY) ctx.waitUntil(filesTick(env).catch(() => {}));
+    if (env.FACTORY) ctx.waitUntil(libraryTick(env).catch(() => {}));
     if (env.FACTORY) ctx.waitUntil(tapTick(env).catch(() => {}));
     if (env.FACTORY) ctx.waitUntil(shelfTick(env).catch(() => {}));
     if (env.FACTORY) ctx.waitUntil(baseTick(env).catch(() => {}));

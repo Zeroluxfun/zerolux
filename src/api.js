@@ -5,6 +5,7 @@ import { keccak256 as _k, concat as _c, getAddress, toFunctionSelector } from 'v
 import { reader, walletAbi, wallet3Abi, usdgAbi, registryAbi, factoryOf, operatorAddress, USDG, CHAIN_ID, EXPLORER, IDENTITY } from './chain.js';
 import { lessonsOf } from './learn.js';
 import { ownSkills } from './ownskills.js';
+import { LIB_DOCS, LIB_DOC_CHARS, LIB_CHARS } from './library.js';
 import { trailOf } from './trail.js';
 import { scoreOf, scoresFor } from './tests.js';
 import { json, MODELS, TOOLS, TOOL_FLOOR, MAX_PRICE, maxPrice, modelsFor, newAgentVersion } from './line.js';
@@ -151,6 +152,8 @@ function view(env, a, full) {
   const canBrowse = spec.tools.includes('fetch_url') && !spec.tools.includes('browse'); // a real browser it can also look with (src/browse.js)
   if (canCode || canBrowse || !spec.learn) v.upgrade = { code: canCode, browse: canBrowse, learn: !spec.learn, smart: spec.model !== 'fast' };
   else v.harness = true;
+  // Its library (src/library.js): the documents it answers from, by name, size and fingerprint. Their text is never served.
+  v.library = (spec.library || []).map((d) => ({ name: d.name, chars: d.chars, passages: d.passages, sha256: d.sha256 }));
   v.skills = (spec.skills || []).map((k) => ({ name: k.name, description: k.description, ...(full ? { body: k.body } : {}) }));
   if (full) Object.assign(v, { job: spec.job, instructions: spec.instructions, input_hint: spec.input_hint, model_key: spec.model, create_tx: a.create_tx,
     // `spec_hash` is the fingerprint of the version that is live now; `built_spec_hash` the one the factory contract recorded when the agent was made.
@@ -376,6 +379,7 @@ export function config(env) {
     deliver: { webhook: true, telegram: telegramOn(env) },
     // Templates (src/templates.js): ready-made agents to start from, listed at /api/templates.
     templates: TEMPLATES.map((t) => t.key),
+    library: { max_docs: LIB_DOCS, doc_chars: LIB_DOC_CHARS, total_chars: LIB_CHARS },
     files: { max: MAX_FILES, text_chars: TEXT_CHARS, picture_counts_as: IMAGE_ROOM, keep_days: FILE_KEEP_DAYS },
     markupBps: Number(env.MARKUP_BPS),
     // The fee on the price: agents built on or after `from` pay `bps` of each delivered run's price (half their fee rate, so less for a wallet that locked $LUX). null when no agent pays one.

@@ -231,3 +231,18 @@ CREATE INDEX IF NOT EXISTS limit_orders_owner ON limit_orders (owner, id);
 CREATE INDEX IF NOT EXISTS limit_orders_state ON limit_orders (state, id);
 CREATE TABLE IF NOT EXISTS limit_fills (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER NOT NULL, tx TEXT NOT NULL, paid TEXT NOT NULL, received TEXT NOT NULL, at TEXT NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS limit_fills_once ON limit_fills (order_id, tx);
+
+-- The library (src/library.js): documents an owner gives an agent to answer from. A row is an upload until a signed
+-- change claims it for an agent (agent_id); the spec lists it by name and sha256. The text itself lives only as
+-- passages in the full-text index below, found by the document's id.
+CREATE TABLE IF NOT EXISTS library_docs (
+  id TEXT PRIMARY KEY,
+  agent_id INTEGER,
+  name TEXT NOT NULL,
+  sha256 TEXT NOT NULL,
+  chars INTEGER NOT NULL,
+  passages INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS library_docs_agent ON library_docs (agent_id, created_at);
+CREATE VIRTUAL TABLE IF NOT EXISTS library_fts USING fts5(doc, n UNINDEXED, place UNINDEXED, body, tokenize='porter unicode61 remove_diacritics 2');

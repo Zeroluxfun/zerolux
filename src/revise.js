@@ -27,6 +27,7 @@ import { timeOk } from './profile.js';
 import { buildConnections } from './connect.js';
 import { buildPaid } from './paytools.js';
 import { buildSkills } from './skills.js';
+import { buildLibrary, bindLibrary } from './library.js';
 
 const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 const FOREVER = '9999-12-31'; // the day used in `limits` for rows that are flags, not daily counts
@@ -50,6 +51,8 @@ export const editMessage = ({ id, rev, spec, hash, time }) => [
   ...(spec.paid?.length ? ['Paid tools, paid out of each run\'s budget: ' + spec.paid.map((t) => `${t.name} at ${new URL(t.url).host} (up to $${(t.max / 1e6).toFixed(Number(t.max) % 10_000 === 0 ? 2 : 4)} a call, paid to ${t.pay_to})`).join(', ')] : []),
   // (only on an agent that has skills, for the same reason)
   ...(spec.skills?.length ? ['Skills: ' + spec.skills.map((k) => k.name).join(', ')] : []),
+  // (only on an agent that has a library, for the same reason; the fingerprint below covers each document's own)
+  ...(spec.library?.length ? ['Library: ' + spec.library.map((d) => `${d.name} (${Number(d.chars).toLocaleString('en-US')} characters)`).join(', ')] : []),
   // (only on an agent that learns, for the same reason)
   ...(spec.learn ? ['Learns from its work: yes, lessons and skills it writes for itself are kept and public'] : []),
   `Price: ${dollars(spec.price)} a call`,
@@ -114,6 +117,13 @@ export async function reviseAgent(request, env, a) {
     try { const list = buildSkills(body.skills); if (list.length) spec.skills = list; }
     catch (e) { return json({ error: e.status ? e.message : 'The skills could not be read.' }, e.status || 400); }
   } else if (cur.skills?.length) spec.skills = cur.skills;
+  // The library (src/library.js): documents it answers from. Left out of the request, it stays as it is. A new
+  // document becomes this agent's only once the change is saved.
+  let claim = [];
+  if (body.library != null) {
+    try { const got = await buildLibrary(env, a, cur.library || [], body.library); if (got.list.length) spec.library = got.list; claim = got.claim; }
+    catch (e) { return json({ error: e.status ? e.message : 'The library could not be read. Try again in a minute.' }, e.status || 502); }
+  } else if (cur.library?.length) spec.library = cur.library;
   // Learning (src/learn.js): whether it keeps lessons from its own runs. Left out of the request, it stays as it is.
   if (body.learn != null ? body.learn === true : cur.learn === true) spec.learn = true;
   if (cur.from) spec.from = cur.from; // what it was started from (src/templates-api.js) stays on record
@@ -170,6 +180,8 @@ export async function reviseAgent(request, env, a) {
     env.DB.prepare('UPDATE agents SET spec = ?2, name = ?3, price = ?4, rev = ?5 WHERE id = ?1 AND COALESCE(rev, 1) = ?5 - 1').bind(a.id, text, spec.name, spec.price, rev),
   ]);
   if (!done[done.length - 1].meta.changes) return json({ error: 'This agent was changed a moment ago. Reload the page and make your change again.' }, 409);
+  // New documents become this agent's, and ones it no longer lists are deleted.
+  if (body.library != null) await bindLibrary(env, a.id, spec.library || [], claim).catch(() => {});
   // Learning switched off: what it had learned is forgotten.
   if (cur.learn && !spec.learn) { await env.DB.prepare('DELETE FROM lessons WHERE agent_id = ?').bind(a.id).run().catch(() => {}); await env.DB.prepare('DELETE FROM own_skills WHERE agent_id = ?').bind(a.id).run().catch(() => {}); }
   return json({ ok: true, agent: a.id, revision: rev, spec_hash: hash, price: String(spec.price), ...(note ? { note } : {}) });

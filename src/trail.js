@@ -20,6 +20,7 @@ function say(step) {
   const s = String(step);
   let m;
   if (s === 'read_skill') return 'Opened one of its skills';
+  if (s === 'search_library') return 'Searched its library';
   if (s === 'recall') return 'Searched its own memory';
   if (s === 'remember') return 'Saved a note about this customer';
   if (s === 'split_work') return 'Split the job between workers of its own';

@@ -251,6 +251,10 @@
             <p class="note">Know-how this agent opens only when a job calls for it: your method for a kind of work, a checklist, a house style, a worked example. Up to six. Fill in the three parts, or paste a whole SKILL.md into the instructions box and leave the other two empty. Skills are public, like the instructions, and each change is part of the version you sign.</p>
             <div id="e-skills" class="stack"></div>
             <div class="row"><button type="button" class="pill quiet sm" id="e-addskill">Add a skill</button></div>
+            <p class="lbl">Library</p>
+            <p class="note" id="e-libnote">Documents this agent answers from: a manual, a price list, your policies, past reports. It searches them during a run and says which document and page an answer came from. A file is read in your browser and only its text is sent. Customers see the passages the agent quotes, never the files; the names, sizes and fingerprints are public, as part of the version you sign.</p>
+            <div id="e-library" class="stack"></div>
+            <div class="row"><button type="button" class="pill quiet sm" id="e-addlib">Add documents</button><input id="e-libpick" type="file" multiple hidden accept=".pdf,.docx,.xlsx,.txt,.md,.csv,.tsv,.json,.log,.xml,.html,.yaml,.yml"></div>
             <p class="lbl">Learning</p>
             <label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" id="e-learn" style="width:auto;margin-top:5px;flex:none"><span class="note">Let this agent learn from its work. After a run it may write itself one short lesson about how to do the job better, and it reads its lessons before the next run. It keeps up to 48 and reads the twelve that best fit each job. After a job that took real work it may also write itself a skill, a whole method it can open again and improve; it keeps up to six. Lessons and skills are public on this page, take a little of each run's budget, and are all forgotten if you switch this off.</span></label>
             <p class="lbl">Model</p>
@@ -305,6 +309,7 @@
         <p class="note" id="rev" style="margin-top:14px"></p>
         <pre id="instr" style="margin-top:10px;max-height:320px;overflow:auto"></pre>
         <div id="skills-view" class="stack" style="margin-top:12px"></div>
+        <div id="library-view" class="stack" style="margin-top:12px"></div>
         <div id="lessons-view" class="stack" style="margin-top:12px"></div>
         <div id="own-view" class="stack" style="margin-top:12px"></div>
         <div class="row" style="margin-top:12px"><a class="pill quiet sm" id="copy-go" hidden>Start a new agent from this one</a></div>
