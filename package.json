@@ -12,6 +12,7 @@
     "wrangler": "^4.164.0"
   },
   "dependencies": {
+    "@resvg/resvg-wasm": "2.6.2",
     "mppx": "0.22.1",
     "viem": "^2.58.0"
   }

@@ -66,6 +66,7 @@ import { MAX_PAID_CALLS, callPaid, paidDef, paidName, paidOn, publicPaid } from 
 import { attachments, fileContent, fileRoom, IMAGE_ROOM, base64 } from './files.js';
 import { OUT_DEF, OUT_FILES, OUT_CHARS, OUT_KEEP_DAYS, makeFile, keepFile, dropFile, withFiles } from './outfile.js';
 import { READ_CHAIN_DEF, readChain, MARKET_DEF, market, CALC_DEF, calculate, SEARCH_DEF, SEARCH_WORST, webSearch, IMAGE_DEF, IMAGE_WORST, IMAGE_KEEP_DAYS, makeImage, keepImage } from './tools.js';
+import { CHART_DEF, CHART_MAX, cleanChart, chartList, svgOf, chartSaid, keepChart, chartsIn } from './chart.js';
 import { CODE_DEF, CODE_COST, CODE_RUNS, CODE_CALLS, CODE_LIMITS, CODE_TOOLS, codeDef, runCode } from './code.js';
 import { lessonsOf, lessonsNote, reflect, keepLesson } from './learn.js';
 import { takeRateBps, takePart } from './take.js';
@@ -929,6 +930,7 @@ const TOOL_DEFS = {
   web_search: SEARCH_DEF,
   make_image: IMAGE_DEF,
   make_file: OUT_DEF,
+  make_chart: CHART_DEF,
   prepare_transaction: PREPARE_DEF,
   read_wallet: WALLET_DEF,
   remember: { type: 'function', function: { name: 'remember', description: 'Save one short note about this customer for future runs. Only for things the customer told you themselves.', parameters: { type: 'object', properties: { note: { type: 'string' } }, required: ['note'] } } },
@@ -1041,6 +1043,7 @@ export async function work(env, agent, spec, payer, input, run) {
   let txs = 0; // transactions prepared for the customer to sign (src/act.js)
   let wallets = 0; // reads of what the customer holds (src/wallet.js)
   const drafts = new Map(), filed = new Map(); // pieces of files still being written, and the address of each file made so far, by name and format
+  let charts = 0; // charts drawn so far (src/chart.js)
   let searches = 0, quotes = 0, sums = 0, pictures = 0, codes = 0; // web searches, market reads, calculations and pictures so far
   const has = (t) => spec.tools.includes(t);
   // Tool calls made by the agent's own code (src/code.js). The sandbox only asks; whether a call is answered is
@@ -1379,6 +1382,18 @@ export async function work(env, agent, spec, payer, input, run) {
             else content = 'The picture is made. Its address is https://zerolux.fun/api/images/' + (await keepImage(env, run.id, agent.id, r)) + ' and it is kept for ' + IMAGE_KEEP_DAYS + ' days. Put that address on a line of its own in your answer where the picture belongs: the customer\'s page shows the picture there.';
           } catch { content = 'The picture could not be made or was refused. Answer without it, and say so.'; }
         }
+      } else if (call.function.name === 'make_chart' && has('make_chart')) {
+        // A chart drawn from the agent's own numbers (src/chart.js). Nothing outside is called, so it costs nothing
+        // beyond the words the agent sends. A chart that could not be drawn does not count against the run's charts.
+        if (charts >= CHART_MAX) content = 'This run has drawn its ' + CHART_MAX + ' charts. Answer with what you have.';
+        else {
+          try {
+            const chart = cleanChart(args), { pngOf } = await import('./raster.js');
+            const url = await keepChart(env, run.id, agent.id, chart, await pngOf(svgOf(chartList(chart))));
+            charts++;
+            content = 'The chart is drawn: ' + chartSaid(chart) + '. Its address is ' + url + ' and it is kept for ' + IMAGE_KEEP_DAYS + ' days. Put that address on a line of its own in your answer where the chart belongs: the customer\'s page shows the chart there.' + (has('make_file') ? ' To place it in a PDF or Word file, put the same address on a line of its own in that file\'s content.' : '') + ' Say in a sentence what the chart shows; do not describe it at length.';
+          } catch (e) { content = 'The chart could not be drawn: ' + String(e?.message || 'something went wrong').slice(0, 300); }
+        }
       } else if (call.function.name === 'make_file' && has('make_file')) {
         // A file to hand back (src/outfile.js). It costs nothing beyond the words the agent writes into it. A long one
         // arrives in pieces, kept here until the last.
@@ -1389,7 +1404,7 @@ export async function work(env, agent, spec, payer, input, run) {
         else {
           drafts.delete(key);
           try {
-            const url = await keepFile(env, run.id, agent.id, await makeFile({ name: args.name, format: args.format, content: text }));
+            const url = await keepFile(env, run.id, agent.id, await makeFile({ name: args.name, format: args.format, content: text, pics: args.format === 'pdf' || args.format === 'docx' ? await chartsIn(env, text) : {} }));
             // The same name and format again is a correction: the new file takes the old one's place.
             const old = filed.get(key);
             if (old) { await dropFile(env, old).catch(() => {}); if (run.made) { const i = run.made.indexOf(old); if (i >= 0) run.made.splice(i, 1); } }
@@ -1806,6 +1821,7 @@ export async function sweep(env) {
     env.DB.prepare('UPDATE runs SET output = NULL, asked = NULL, thread = NULL WHERE (output IS NOT NULL OR asked IS NOT NULL OR thread IS NOT NULL) AND finished_at < ?').bind(ago(24 * 3600_000)),
     env.DB.prepare('DELETE FROM images WHERE created_at < ?').bind(ago(IMAGE_KEEP_DAYS * 24 * 3600_000)),
     env.DB.prepare('DELETE FROM outfiles WHERE created_at < ?').bind(ago(OUT_KEEP_DAYS * 24 * 3600_000)),
+    env.DB.prepare('DELETE FROM charts WHERE created_at < ?').bind(ago(IMAGE_KEEP_DAYS * 24 * 3600_000)),
     env.DB.prepare('DELETE FROM limits WHERE day < ?').bind(ago(3 * 24 * 3600_000).slice(0, 10)),
     env.DB.prepare('DELETE FROM drafts WHERE created_at < ? AND spec_hash NOT IN (SELECT spec_hash FROM agents)').bind(ago(7 * 24 * 3600_000)),
   ]);

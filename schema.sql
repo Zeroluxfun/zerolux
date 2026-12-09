@@ -87,6 +87,16 @@ CREATE TABLE IF NOT EXISTS images (
   created_at TEXT NOT NULL
 );
 
+-- What each chart was drawn from (the make_chart tool, src/chart.js). The chart's picture is a row of images under the
+-- same id; this row lets a PDF made later draw the chart again as lines. Deleted with the picture, after 30 days.
+CREATE TABLE IF NOT EXISTS charts (
+  id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL,
+  agent_id INTEGER NOT NULL,
+  spec TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
 -- Files an agent made during a run (the make_file tool, src/outfile.js). Served from /api/out/<id>/<name>, an address
 -- nobody can guess, always as a download, and deleted after 30 days. run_id and agent_id say which run made it.
 CREATE TABLE IF NOT EXISTS outfiles (

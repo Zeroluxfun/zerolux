@@ -22,7 +22,7 @@ export const OUT_DEF = {
   type: 'function',
   function: {
     name: 'make_file',
-    description: 'Hand the customer a real file to download. format "pdf" or "docx": a document, with the content written in Markdown (headings, lists, tables, bold). format "xlsx" or "csv": a spreadsheet, with the content written as CSV text whose first row is the column names. format "md" or "txt": plain text. For a long file send it in pieces: call with "more": true and the same name and format for every piece but the last. You get the file\'s web address back; put that address on a line of its own in your answer, with a sentence or two on what the file holds. Use it when the customer asks for a document or a spreadsheet, or when the result is long or is a table. Make each file once, when its content is final; to correct a file, make it again under the same name and format, which replaces it. At most ' + OUT_FILES + ' files a run.',
+    description: 'Hand the customer a real file to download. format "pdf" or "docx": a document, with the content written in Markdown (headings, lists, tables, bold); a chart you drew with make_chart is placed in it where its address stands on a line of its own. format "xlsx" or "csv": a spreadsheet, with the content written as CSV text whose first row is the column names. format "md" or "txt": plain text. For a long file send it in pieces: call with "more": true and the same name and format for every piece but the last. You get the file\'s web address back; put that address on a line of its own in your answer, with a sentence or two on what the file holds. Use it when the customer asks for a document or a spreadsheet, or when the result is long or is a table. Make each file once, when its content is final; to correct a file, make it again under the same name and format, which replaces it. At most ' + OUT_FILES + ' files a run.',
     parameters: { type: 'object', properties: { name: { type: 'string', description: 'A short file name, without the extension.' }, format: { type: 'string', enum: Object.keys(OUT_TYPES) }, content: { type: 'string' }, more: { type: 'boolean' } }, required: ['name', 'format', 'content'] },
   },
 };
@@ -56,7 +56,9 @@ export async function zip(files) {
 
 // ---- Markdown, as far as a document needs it ----
 // Blocks: {t:'h', level, text} {t:'p', text} {t:'li', depth, mark, text} {t:'quote', text} {t:'code', lines} {t:'table', rows} {t:'rule'}
-export function blocks(md) {
+// {t:'pic', id}: a line that is nothing but the address of a chart in `pics` (src/chart.js), bare or written as a Markdown picture.
+const PIC_LINE = /^\s*(?:!\[[^\]]*\]\(\s*)?<?https:\/\/zerolux\.fun\/api\/images\/([0-9a-f]{32})>?(?:\s*\))?\s*$/;
+export function blocks(md, pics = {}) {
   const lines = String(md || '').replace(/\r\n?/g, '\n').split('\n'), out = []; let para = [];
   const flush = () => { if (para.length) { out.push({ t: 'p', text: para.join(' ') }); para = []; } };
   const row = (s) => s.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));
@@ -64,6 +66,7 @@ export function blocks(md) {
     const l = lines[i]; let m;
     if (/^\s*```/.test(l)) { flush(); const code = []; i++; while (i < lines.length && !/^\s*```/.test(lines[i])) code.push(lines[i++]); out.push({ t: 'code', lines: code }); continue; }
     if (!l.trim()) { flush(); continue; }
+    if ((m = l.match(PIC_LINE)) && Object.hasOwn(pics, m[1])) { flush(); out.push({ t: 'pic', id: m[1] }); continue; }
     if ((m = l.match(/^(#{1,6})\s+(.*?)\s*#*\s*$/))) { flush(); out.push({ t: 'h', level: Math.min(3, m[1].length), text: m[2] }); continue; }
     if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { flush(); out.push({ t: 'rule' }); continue; }
     if (/^\s*\|.*\|\s*$/.test(l) && /^\s*\|?\s*:?-{2,}[-:| ]*$/.test(lines[i + 1] || '')) {
@@ -94,15 +97,21 @@ export function runs(s) {
 }
 
 // ---- Word ----
-const xml = (s) => String(s ?? '').replace(/[^\t\n\r -퟿-�\u{10000}-\u{10FFFF}]/gu, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export const xml = (s) => String(s ?? '').replace(/[^\t\n\r -퟿-�\u{10000}-\u{10FFFF}]/gu, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const W_NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 const RELS = (pairs) => HEAD + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + pairs.map(([id, type, target]) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${type}" Target="${target}"/>`).join('') + '</Relationships>';
-export async function docx(md) {
+export async function docx(md, pics = {}) {
   const r = (run, extra = '') => `<w:r><w:rPr>${run.code ? '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/>' : ''}${run.b ? '<w:b/>' : ''}${run.i ? '<w:i/>' : ''}${extra}${run.code ? '<w:sz w:val="20"/>' : ''}</w:rPr><w:t xml:space="preserve">${xml(run.text)}</w:t></w:r>`;
   const p = (text, pPr = '', extra = '', force = {}) => `<w:p>${pPr ? `<w:pPr>${pPr}</w:pPr>` : ''}${runs(text).map((x) => r({ ...x, ...force }, extra)).join('')}</w:p>`;
   const edge = (k) => `<w:${k} w:val="single" w:sz="4" w:space="0" w:color="BBBBBB"/>`;
-  const body = blocks(md).map((b) => {
+  const media = []; // the pictures placed so far, each once: { id, png }
+  const body = blocks(md, pics).map((b) => {
+    if (b.t === 'pic') {
+      const pic = pics[b.id]; let at = media.findIndex((x) => x.id === b.id); if (at < 0) { media.push({ id: b.id, png: pic.png }); at = media.length - 1; }
+      const cx = 5943600, cy = Math.round(cx * pic.list.h / pic.list.w), n = at + 1, A = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"';
+      return `<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${n}" name="Chart ${n}" descr="${xml(pic.title || 'Chart')}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks ${A} noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic ${A}><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${n}" name="chart${n}.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdP${n}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+    }
     if (b.t === 'h') return p(b.text, `<w:pStyle w:val="Heading${b.level}"/>`);
     if (b.t === 'p') return p(b.text);
     if (b.t === 'li') return `<w:p><w:pPr><w:spacing w:after="60"/><w:ind w:left="${360 * (b.depth + 1)}" w:hanging="300"/></w:pPr>${r({ text: b.mark + ' ' })}${runs(b.text).map((x) => r(x)).join('')}</w:p>`;
@@ -116,11 +125,12 @@ export async function docx(md) {
   }).join('');
   const heading = (n, size, before) => `<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="${before}" w:after="100"/><w:outlineLvl w:val="${n - 1}"/></w:pPr><w:rPr><w:b/><w:sz w:val="${size}"/></w:rPr></w:style>`;
   return zip([
-    { name: '[Content_Types].xml', data: HEAD + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>' },
+    { name: '[Content_Types].xml', data: HEAD + `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${media.length ? '<Default Extension="png" ContentType="image/png"/>' : ''}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>` },
     { name: '_rels/.rels', data: RELS([['rId1', 'officeDocument', 'word/document.xml']]) },
-    { name: 'word/_rels/document.xml.rels', data: RELS([['rId1', 'styles', 'styles.xml']]) },
+    { name: 'word/_rels/document.xml.rels', data: RELS([['rId1', 'styles', 'styles.xml'], ...media.map((_, i) => ['rIdP' + (i + 1), 'image', 'media/chart' + (i + 1) + '.png'])]) },
+    ...media.map((x, i) => ({ name: 'word/media/chart' + (i + 1) + '.png', data: x.png })),
     { name: 'word/styles.xml', data: HEAD + `<w:styles ${W_NS}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="140" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>${heading(1, 36, 320)}${heading(2, 28, 280)}${heading(3, 24, 220)}</w:styles>` },
-    { name: 'word/document.xml', data: HEAD + `<w:document ${W_NS}><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>` },
+    { name: 'word/document.xml', data: HEAD + `<w:document ${W_NS} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>` },
   ]);
 }
 
@@ -199,10 +209,12 @@ const widthOf = (c, font) => {
   return base >= 32 && base < 127 ? t[base - 32] : 556;
 };
 const measure = (codes, font, size) => codes.reduce((n, c) => n + widthOf(c, font), 0) * size / 1000;
+// How wide a piece of text is in Helvetica, the font a chart is laid out in (src/chart.js).
+export const textWidth = (s, size, bold) => measure(ansi(s).codes, bold ? 'F2' : 'F1', size);
 const hex = (codes) => '<' + codes.map((c) => c.toString(16).padStart(2, '0')).join('') + '>';
 const fontOf = (r) => (r.code ? 'F4' : r.b ? 'F2' : r.i ? 'F3' : 'F1');
 
-export async function pdf(md, title = 'Document') {
+export async function pdf(md, title = 'Document', pics = {}) {
   const letters = (String(md).match(/\p{L}/gu) || []).length, lost = ansi(String(md).replace(/[^\p{L}]/gu, '')).miss;
   if (lost > 8 && lost > letters * 0.03) throw new Error('a PDF made here can only hold Western European letters, and this text has others. Make it as format "docx" instead, which holds any script.');
   const PW = 612, PH = 792, L = 66, R = 66, TOP = 70, BOTTOM = 72, WIDTH = PW - L - R;
@@ -235,11 +247,38 @@ export async function pdf(md, title = 'Document') {
     for (const line of wrap(rs, width, size)) { need(lead); y -= lead; draw(line, x, y, size, grey); }
     y -= after;
   };
-  for (const b of blocks(md)) {
+  // A chart, drawn from its list (src/chart.js) as lines and shapes, so it stays sharp at any size.
+  const ink = (c) => { const n = parseInt(String(c).slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255].map((v) => n2(v / 255)).join(' '); };
+  const picture = (list) => {
+    const s = Math.min(WIDTH / list.w, 1), h = list.h * s; need(h + 12);
+    const X = (v) => n2(L + v * s), Y = (v) => n2(y - v * s), path = (pts) => pts.map((p, i) => `${X(p[0])} ${Y(p[1])} ${i ? 'l' : 'm'}`).join(' ');
+    for (const it of list.items) {
+      const fade = it.opacity != null && it.opacity < 1;
+      if (it.t === 'rect') put(`${ink(it.fill)} rg ${X(it.x)} ${Y(it.y + it.h)} ${n2(it.w * s)} ${n2(it.h * s)} re f`);
+      else if (it.t === 'line') put(`${ink(it.stroke)} RG ${n2(it.width * s)} w ${X(it.x1)} ${Y(it.y1)} m ${X(it.x2)} ${Y(it.y2)} l S`);
+      else if (it.t === 'poly') {
+        if (it.fill) put(`q ${fade ? '/G1 gs ' : ''}${ink(it.fill)} rg ${path(it.pts)} h f Q`);
+        if (it.stroke) put(`${ink(it.stroke)} RG ${n2(it.width * s)} w 1 j 1 J ${path(it.pts)} ${it.close ? 's' : 'S'}`);
+      } else if (it.t === 'circle') {
+        const cx = L + it.cx * s, cy = y - it.cy * s, r = it.r * s, k = r * 0.5523;
+        put(`q ${fade ? '/G2 gs ' : ''}${ink(it.fill)} rg ${n2(cx + r)} ${n2(cy)} m ${n2(cx + r)} ${n2(cy + k)} ${n2(cx + k)} ${n2(cy + r)} ${n2(cx)} ${n2(cy + r)} c ${n2(cx - k)} ${n2(cy + r)} ${n2(cx - r)} ${n2(cy + k)} ${n2(cx - r)} ${n2(cy)} c ${n2(cx - r)} ${n2(cy - k)} ${n2(cx - k)} ${n2(cy - r)} ${n2(cx)} ${n2(cy - r)} c ${n2(cx + k)} ${n2(cy - r)} ${n2(cx + r)} ${n2(cy - k)} ${n2(cx + r)} ${n2(cy)} c f Q`);
+      } else if (it.t === 'text') {
+        const codes = ansi(it.text).codes, font = it.bold ? 'F2' : 'F1', size = it.size * s, w = measure(codes, font, size), back = it.anchor === 'end' ? w : it.anchor === 'middle' ? w / 2 : 0;
+        const t = -(it.rot || 0) * Math.PI / 180, c = Math.cos(t), sn = Math.sin(t), px = L + it.x * s - back * c, py = y - it.y * s - back * sn;
+        put(`BT ${ink(it.fill)} rg /${font} ${n2(size)} Tf ${n2(c)} ${n2(sn)} ${n2(-sn)} ${n2(c)} ${n2(px)} ${n2(py)} Tm ${hex(codes)} Tj ET`);
+      }
+    }
+    put(`0.85 G 0.5 w ${n2(L)} ${n2(y - h)} ${n2(list.w * s)} ${n2(h)} re S`);
+    y -= h + 12;
+  };
+  const all = blocks(md, pics);
+  for (const [at, b] of all.entries()) {
+    if (b.t === 'pic') { y -= 4; picture(pics[b.id].list); continue; }
     if (b.t === 'h') {
-      const size = [20, 15, 12.5][b.level - 1], lead = size * 1.25;
+      const size = [20, 15, 12.5][b.level - 1], lead = size * 1.25, next = all[at + 1];
       if (y < PH - TOP) y -= [12, 10, 6][b.level - 1];
-      need(lead + 34);
+      // A heading is never left at the foot of a page with its chart on the next.
+      need(lead + 34 + (next?.t === 'pic' ? Math.min(WIDTH / pics[next.id].list.w, 1) * pics[next.id].list.h + 20 : 0));
       flow(runs(b.text).map((r) => ({ ...r, b: true })), { size, lead, after: b.level === 1 ? 8 : 5 });
     } else if (b.t === 'p') flow(runs(b.text));
     else if (b.t === 'quote') flow(runs(b.text).map((r) => ({ ...r, i: true })), { x: L + 16, width: WIDTH - 16, grey: 0.35 });
@@ -287,7 +326,7 @@ export async function pdf(md, title = 'Document') {
   for (const ops of pages) {
     const packed = await squeeze(latin(ops.join('\n')), 'deflate');
     const stream = add(join([text(`<< /Length ${packed.length} /Filter /FlateDecode >>\nstream\n`), packed, text('\nendstream')]));
-    kids.push(add(text(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R >> >> /Contents ${stream} 0 R >>`)));
+    kids.push(add(text(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R >> /ExtGState << /G1 << /ca 0.16 >> /G2 << /ca 0.8 >> >> >> /Contents ${stream} 0 R >>`)));
   }
   objs[1] = text(`<< /Type /Pages /Count ${kids.length} /Kids [${kids.map((k) => k + ' 0 R').join(' ')}] >>`);
   const t16 = 'FEFF' + [...String(title).slice(0, 120)].flatMap((ch) => { const u = []; for (let i = 0; i < ch.length; i++) u.push(ch.charCodeAt(i).toString(16).padStart(4, '0')); return u; }).join('');
@@ -302,14 +341,14 @@ export async function pdf(md, title = 'Document') {
 // The name a file is saved under: plain letters, digits, dashes and dots, with the format's own extension.
 export const fileName = (name, format) => (String(name || '').normalize('NFKD').replace(/\.[A-Za-z0-9]{1,5}$/, '').replace(/[^A-Za-z0-9 _-]+/g, '').trim().replace(/[\s_]+/g, '-').replace(/-{2,}/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'file') + '.' + format;
 // Returns { bytes, type, name }, or throws with words the agent can act on.
-export async function makeFile({ name, format, content }) {
+export async function makeFile({ name, format, content, pics = {} }) {
   if (!Object.hasOwn(OUT_TYPES, format)) throw new Error('format is one of ' + Object.keys(OUT_TYPES).join(', ') + '.');
   const text = String(content ?? '');
   if (text.trim().length < 2) throw new Error('the file has no content.');
   if (text.length > OUT_CHARS) throw new Error('the file is too long. Keep it under ' + OUT_CHARS + ' characters.');
   if ((format === 'xlsx' || format === 'csv') && !csvRows(text).length) throw new Error('the spreadsheet has no rows. Write the content as CSV text with a header row.');
   const full = fileName(name, format), title = full.replace(/\.[a-z]+$/, '').replace(/-/g, ' ');
-  const bytes = format === 'pdf' ? await pdf(text, title) : format === 'docx' ? await docx(text) : format === 'xlsx' ? await xlsx(text) : enc.encode(format === 'csv' ? safeCsv(text) : text);
+  const bytes = format === 'pdf' ? await pdf(text, title, pics) : format === 'docx' ? await docx(text, pics) : format === 'xlsx' ? await xlsx(text) : enc.encode(format === 'csv' ? safeCsv(text) : text);
   if (bytes.length > OUT_MAX) throw new Error('the file came out too large to keep. Make it shorter.');
   return { bytes, type: OUT_TYPES[format], name: full };
 }

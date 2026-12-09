@@ -35,7 +35,7 @@ The same command runs on every push (`.github/workflows/ci.yml`). The fork tests
 
 ## Licence
 
-Everything in this repository, the contracts included, is under the MIT licence in `LICENSE`. The contract files still carry the `UNLICENSED` tag they were deployed with. That line is part of what the verified source is matched against, so it is left alone in deployed files; the MIT licence is the one that applies.
+Everything in this repository, the contracts included, is under the MIT licence in `LICENSE`, with one exception: the two Liberation Sans font files in `src/fonts`, which charts are drawn with, are under the SIL Open Font License beside them. The contract files still carry the `UNLICENSED` tag they were deployed with. That line is part of what the verified source is matched against, so it is left alone in deployed files; the MIT licence is the one that applies.
 
 ## Who can move money
 

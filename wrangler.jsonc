@@ -10,6 +10,8 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Signer"] }, { "tag": "v2", "new_sqlite_classes": ["JobRunner"] }, { "tag": "v3", "new_sqlite_classes": ["RunRunner"] }],
   // Agents' code (src/code.js) runs in Dynamic Workers loaded through this binding. It needs the Workers Paid plan.
   "worker_loaders": [{ "binding": "LOADER" }],
+  // The fonts a chart's picture is drawn with (src/raster.js) are bundled as bytes.
+  "rules": [{ "type": "Data", "globs": ["**/*.ttf"], "fallthrough": true }],
   // A real browser for agents (src/browse.js): headless Chrome on Cloudflare's network. Workers Paid includes ten hours a month.
   "browser": { "binding": "BROWSER" },
   // Every five minutes: the sweep and the standing work. Every minute: limit orders only (src/limit.js).

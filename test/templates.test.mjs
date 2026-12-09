@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TEMPLATES, findTemplate, fromText, readFrom, copyMessage } from '../src/templates.js';
 
-const TOOLS = ['web_search', 'fetch_url', 'browse', 'market_data', 'read_chain', 'make_image', 'make_file', 'calculate', 'run_code', 'remember', 'prepare_transaction', 'read_wallet'];
+const TOOLS = ['web_search', 'fetch_url', 'browse', 'market_data', 'read_chain', 'make_image', 'make_file', 'make_chart', 'calculate', 'run_code', 'remember', 'prepare_transaction', 'read_wallet'];
 const MODELS = ['fast', 'smart', 'grok', 'gemini', 'opus', 'gpt', 'fable'];
 
 test('every template is a whole agent inside the bounds a spec allows', () => {

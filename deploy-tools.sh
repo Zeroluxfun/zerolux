@@ -57,6 +57,8 @@ add "CREATE INDEX IF NOT EXISTS tg_runs_status ON tg_runs (status, created_at)"
 add "CREATE INDEX IF NOT EXISTS tg_runs_chat ON tg_runs (chat, status)"
 # Files an agent hands back (src/outfile.js).
 add "CREATE TABLE IF NOT EXISTS outfiles (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, agent_id INTEGER NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL, body BLOB NOT NULL, created_at TEXT NOT NULL)"
+# Charts (src/chart.js): what each chart was drawn from, beside its picture in images.
+add "CREATE TABLE IF NOT EXISTS charts (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, agent_id INTEGER NOT NULL, spec TEXT NOT NULL, created_at TEXT NOT NULL)"
 # The library (src/library.js): documents an owner gives an agent, and the full-text index of their passages.
 add "CREATE TABLE IF NOT EXISTS library_docs (id TEXT PRIMARY KEY, agent_id INTEGER, name TEXT NOT NULL, sha256 TEXT NOT NULL, chars INTEGER NOT NULL, passages INTEGER NOT NULL, created_at TEXT NOT NULL)"
 add "CREATE INDEX IF NOT EXISTS library_docs_agent ON library_docs (agent_id, created_at)"
