@@ -326,7 +326,7 @@ export function createClient({ signer, policy = {}, origin = ORIGIN, onPayment, 
 const FILES = { csv: ['csv', 'text/csv'], tsv: ['tsv', 'text/tab-separated-values'], json: ['json', 'application/json'], md: ['md', 'text/markdown'], markdown: ['md', 'text/markdown'], txt: ['txt', 'text/plain'], text: ['txt', 'text/plain'], xml: ['xml', 'text/plain'], yaml: ['yaml', 'text/plain'], yml: ['yaml', 'text/plain'], sql: ['sql', 'text/plain'] };
 export function answerNodes(text, { origin = ORIGIN, doc = globalThis.document } = {}) {
   const h = (tag, attrs = {}, kids = []) => { const n = doc.createElement(tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); for (const kid of kids) n.append(kid); return n; };
-  const INLINE = /https:\/\/zerolux\.fun\/api\/out\/([0-9a-f]{32})\/([A-Za-z0-9._-]{1,90}?\.(?:pdf|docx|xlsx|csv|md|txt))|https:\/\/zerolux\.fun\/api\/images\/([0-9a-f]{32})|`([^`\n]+)`|\*\*(\S(?:[^\n]*?\S)?)\*\*|\[([^\]\n]{1,300})\]\((https?:\/\/[^\s)]{1,1000})\)|(https?:\/\/[^\s<>"'`]*[^\s<>"'`.,;:!?)\]}*])|(?<![\w*])\*(\S(?:[^*\n]*?\S)?)\*(?![\w*])/g;
+  const INLINE = /https:\/\/zerolux\.fun\/api\/out\/([0-9a-f]{32})\/([A-Za-z0-9._-]{1,90}?\.(?:pdf|docx|xlsx|pptx|csv|md|txt))|https:\/\/zerolux\.fun\/api\/images\/([0-9a-f]{32})|`([^`\n]+)`|\*\*(\S(?:[^\n]*?\S)?)\*\*|\[([^\]\n]{1,300})\]\((https?:\/\/[^\s)]{1,1000})\)|(https?:\/\/[^\s<>"'`]*[^\s<>"'`.,;:!?)\]}*])|(?<![\w*])\*(\S(?:[^*\n]*?\S)?)\*(?![\w*])/g;
   const link = (href, kids) => h('a', { href, target: '_blank', rel: 'noopener nofollow' }, kids);
   const inline = (s, depth = 0) => {
     const out = []; let at = 0;

@@ -65,6 +65,7 @@ import { MAX_CALLS, callTool, functionName, secretOf, session } from './connect.
 import { MAX_PAID_CALLS, callPaid, paidDef, paidName, paidOn, publicPaid } from './paytools.js';
 import { attachments, fileContent, fileRoom, IMAGE_ROOM, base64 } from './files.js';
 import { OUT_DEF, OUT_FILES, OUT_CHARS, OUT_KEEP_DAYS, makeFile, keepFile, dropFile, withFiles } from './outfile.js';
+import { picturesIn } from './slides.js';
 import { READ_CHAIN_DEF, readChain, MARKET_DEF, market, CALC_DEF, calculate, SEARCH_DEF, SEARCH_WORST, webSearch, IMAGE_DEF, IMAGE_WORST, IMAGE_KEEP_DAYS, makeImage, keepImage } from './tools.js';
 import { CHART_DEF, CHART_MAX, cleanChart, chartList, svgOf, chartSaid, keepChart, chartsIn } from './chart.js';
 import { CODE_DEF, CODE_COST, CODE_RUNS, CODE_CALLS, CODE_LIMITS, CODE_TOOLS, codeDef, runCode } from './code.js';
@@ -1388,7 +1389,7 @@ export async function work(env, agent, spec, payer, input, run) {
           try {
             const r = await paidTool(IMAGE_WORST, () => makeImage(env, args.prompt, args.shape));
             if (!r) content = 'This run does not have the budget left for a picture. Answer without it.';
-            else content = 'The picture is made. Its address is https://zerolux.fun/api/images/' + (await keepImage(env, run.id, agent.id, r)) + ' and it is kept for ' + IMAGE_KEEP_DAYS + ' days. Put that address on a line of its own in your answer where the picture belongs: the customer\'s page shows the picture there.';
+            else content = 'The picture is made. Its address is https://zerolux.fun/api/images/' + (await keepImage(env, run.id, agent.id, r)) + ' and it is kept for ' + IMAGE_KEEP_DAYS + ' days. Put that address on a line of its own in your answer where the picture belongs: the customer\'s page shows the picture there.' + (has('make_file') ? ' To place it on a slide, put the same address on a line of its own in a slide deck\'s content.' : '');
           } catch { content = 'The picture could not be made or was refused. Answer without it, and say so.'; }
         }
       } else if (call.function.name === 'make_chart' && has('make_chart')) {
@@ -1400,7 +1401,7 @@ export async function work(env, agent, spec, payer, input, run) {
             const chart = cleanChart(args), { pngOf } = await import('./raster.js');
             const url = await keepChart(env, run.id, agent.id, chart, await pngOf(svgOf(chartList(chart))));
             charts++;
-            content = 'The chart is drawn: ' + chartSaid(chart) + '. Its address is ' + url + ' and it is kept for ' + IMAGE_KEEP_DAYS + ' days. Put that address on a line of its own in your answer where the chart belongs: the customer\'s page shows the chart there.' + (has('make_file') ? ' To place it in a PDF or Word file, put the same address on a line of its own in that file\'s content.' : '') + ' Say in a sentence what the chart shows; do not describe it at length.';
+            content = 'The chart is drawn: ' + chartSaid(chart) + '. Its address is ' + url + ' and it is kept for ' + IMAGE_KEEP_DAYS + ' days. Put that address on a line of its own in your answer where the chart belongs: the customer\'s page shows the chart there.' + (has('make_file') ? ' To place it in a PDF, a Word file or a slide deck, put the same address on a line of its own in that file\'s content.' : '') + ' Say in a sentence what the chart shows; do not describe it at length.';
           } catch (e) { content = 'The chart could not be drawn: ' + String(e?.message || 'something went wrong').slice(0, 300); }
         }
       } else if (call.function.name === 'make_file' && has('make_file')) {
@@ -1413,12 +1414,13 @@ export async function work(env, agent, spec, payer, input, run) {
         else {
           drafts.delete(key);
           try {
-            const url = await keepFile(env, run.id, agent.id, await makeFile({ name: args.name, format: args.format, content: text, pics: args.format === 'pdf' || args.format === 'docx' ? await chartsIn(env, text) : {} }));
+            const file = await makeFile({ name: args.name, format: args.format, content: text, pics: args.format === 'pptx' ? await picturesIn(env, text) : args.format === 'pdf' || args.format === 'docx' ? await chartsIn(env, text) : {} });
+            const url = await keepFile(env, run.id, agent.id, file);
             // The same name and format again is a correction: the new file takes the old one's place.
             const old = filed.get(key);
             if (old) { await dropFile(env, old).catch(() => {}); if (run.made) { const i = run.made.indexOf(old); if (i >= 0) run.made.splice(i, 1); } }
             filed.set(key, url); if (run.made) run.made.push(url);
-            content = (old ? 'The file is made again and replaces the earlier one, whose address no longer works. Its new address is ' : 'The file is made. Its address is ') + url + ' and it is kept for ' + OUT_KEEP_DAYS + ' days. Put that address on a line of its own in your answer: the customer gets a download there. Do not repeat the file\'s content in the answer; say in a sentence or two what it holds. If you revise your answer later, keep this address as it is; make the file again only if what is in it must change, under the same name and format.';
+            content = (old ? 'The file is made again and replaces the earlier one, whose address no longer works. Its new address is ' : 'The file is made. Its address is ') + url + (file.slides ? ', it has ' + file.slides + (file.slides === 1 ? ' slide' : ' slides') : '') + ' and it is kept for ' + OUT_KEEP_DAYS + ' days. Put that address on a line of its own in your answer: the customer gets a download there. Do not repeat the file\'s content in the answer; say in a sentence or two what it holds. If you revise your answer later, keep this address as it is; make the file again only if what is in it must change, under the same name and format.';
           } catch (e) { content = 'The file could not be made: ' + String(e?.message || 'something went wrong').slice(0, 300); }
         }
       } else if (call.function.name === 'read_wallet' && has('read_wallet')) {

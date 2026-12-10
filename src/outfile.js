@@ -1,5 +1,5 @@
-// Files an agent hands back (the make_file tool): a PDF or Word document written from Markdown, a spreadsheet written
-// from CSV, or plain text. Everything here is built from the text alone, with no outside service and no library: a PDF
+// Files an agent hands back (the make_file tool): a PDF or Word document written from Markdown, a slide deck written
+// from Markdown (src/slides.js), a spreadsheet written from CSV, or plain text. Everything here is built from the text alone, with no outside service and no library: a PDF
 // with the standard fonts, and the two Office formats as the zipped XML they are. A file is kept in D1 for 30 days and
 // served from /api/out/<id>/<name>, an address nobody can guess, always as a download and never as a page.
 //
@@ -13,19 +13,22 @@ export const OUT_TYPES = {
   pdf: 'application/pdf',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   csv: 'text/csv; charset=utf-8',
   md: 'text/markdown; charset=utf-8',
   txt: 'text/plain; charset=utf-8',
 };
-export const OUT_URL = /https:\/\/zerolux\.fun\/api\/out\/([0-9a-f]{32})\/([A-Za-z0-9._-]{1,90}?\.(?:pdf|docx|xlsx|csv|md|txt))(?![A-Za-z0-9_-])/g;
+export const OUT_URL = /https:\/\/zerolux\.fun\/api\/out\/([0-9a-f]{32})\/([A-Za-z0-9._-]{1,90}?\.(?:pdf|docx|xlsx|pptx|csv|md|txt))(?![A-Za-z0-9_-])/g;
 export const OUT_DEF = {
   type: 'function',
   function: {
     name: 'make_file',
-    description: 'Hand the customer a real file to download. format "pdf" or "docx": a document, with the content written in Markdown (headings, lists, tables, bold); a chart you drew with make_chart is placed in it where its address stands on a line of its own. format "xlsx" or "csv": a spreadsheet, with the content written as CSV text whose first row is the column names. format "md" or "txt": plain text. For a long file send it in pieces: call with "more": true and the same name and format for every piece but the last. You get the file\'s web address back; put that address on a line of its own in your answer, with a sentence or two on what the file holds. Use it when the customer asks for a document or a spreadsheet, or when the result is long or is a table. Make each file once, when its content is final; to correct a file, make it again under the same name and format, which replaces it. At most ' + OUT_FILES + ' files a run.',
+    description: 'Hand the customer a real file to download. format "pdf" or "docx": a document, with the content written in Markdown (headings, lists, tables, bold); a chart you drew with make_chart is placed in it where its address stands on a line of its own. format "pptx": a slide deck, with the content written in Markdown: the deck\'s title as a "# " heading with one line under it, then each slide as a "## " heading with its points under it as a short list (a "## " heading with nothing under it is a section slide). Keep a slide to about six points of a line each; a small table, or a chart or picture whose address stands on a line of its own, goes on a slide too, best on a slide of its own. format "xlsx" or "csv": a spreadsheet, with the content written as CSV text whose first row is the column names. format "md" or "txt": plain text. For a long file send it in pieces: call with "more": true and the same name and format for every piece but the last. You get the file\'s web address back; put that address on a line of its own in your answer, with a sentence or two on what the file holds. Use it when the customer asks for a document or a spreadsheet, or when the result is long or is a table. Make each file once, when its content is final; to correct a file, make it again under the same name and format, which replaces it. At most ' + OUT_FILES + ' files a run.',
     parameters: { type: 'object', properties: { name: { type: 'string', description: 'A short file name, without the extension.' }, format: { type: 'string', enum: Object.keys(OUT_TYPES) }, content: { type: 'string' }, more: { type: 'boolean' } }, required: ['name', 'format', 'content'] },
   },
 };
+
+import { pptx } from './slides.js';
 
 const enc = new TextEncoder();
 const join = (chunks) => { const out = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0)); let at = 0; for (const c of chunks) { out.set(c, at); at += c.length; } return out; };
@@ -348,9 +351,10 @@ export async function makeFile({ name, format, content, pics = {} }) {
   if (text.length > OUT_CHARS) throw new Error('the file is too long. Keep it under ' + OUT_CHARS + ' characters.');
   if ((format === 'xlsx' || format === 'csv') && !csvRows(text).length) throw new Error('the spreadsheet has no rows. Write the content as CSV text with a header row.');
   const full = fileName(name, format), title = full.replace(/\.[a-z]+$/, '').replace(/-/g, ' ');
-  const bytes = format === 'pdf' ? await pdf(text, title, pics) : format === 'docx' ? await docx(text, pics) : format === 'xlsx' ? await xlsx(text) : enc.encode(format === 'csv' ? safeCsv(text) : text);
-  if (bytes.length > OUT_MAX) throw new Error('the file came out too large to keep. Make it shorter.');
-  return { bytes, type: OUT_TYPES[format], name: full };
+  const shown = format === 'pptx' ? await pptx(text, pics) : null; // pics here are what picturesIn found (src/slides.js)
+  const bytes = shown ? shown.bytes : format === 'pdf' ? await pdf(text, title, pics) : format === 'docx' ? await docx(text, pics) : format === 'xlsx' ? await xlsx(text) : enc.encode(format === 'csv' ? safeCsv(text) : text);
+  if (bytes.length > OUT_MAX) throw new Error(shown && Object.keys(pics).length ? 'the deck came out too large to keep. Leave out a picture, or make it shorter.' : 'the file came out too large to keep. Make it shorter.');
+  return { bytes, type: OUT_TYPES[format], name: full, ...(shown ? { slides: shown.slides } : {}) };
 }
 export async function keepFile(env, runId, agentId, file) {
   const id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');

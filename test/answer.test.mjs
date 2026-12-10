@@ -62,6 +62,7 @@ test('a file the agent made is drawn as a download, and only at its own address 
   assert.match(one, /q3-report\.pdf.*Download/);
   assert.match(draw(`See https://zerolux.fun/api/out/${id}/figures.xlsx.`), /download="figures\.xlsx"/); // the full stop after it is not part of the name
   // another site's address, or a type that is not a document, stays an ordinary link
+  assert.match(draw(`The deck:\nhttps://zerolux.fun/api/out/${id}/Q3-review.pptx`), /download="Q3-review\.pptx"/);
   assert.doesNotMatch(draw(`https://evil.example/api/out/${id}/q3-report.pdf`), /class="file"/);
   assert.doesNotMatch(draw(`https://zerolux.fun/api/out/${id}/run.html`), /class="file"/);
   // pictures still draw as pictures
